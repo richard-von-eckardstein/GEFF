@@ -37,11 +37,11 @@ The model tracks the following events:
 """
 import numpy as np
 
-from geff.bgtypes import t, N, a, H, phi, dphi, ddphi, V, dV, E, B, G, xi, kh, beta, GF
+from geff.bgtypes import t, N, a, H, phi, dphi, ddphi, V, dV, E, B, G, xi, kh, beta, GF, define_var
 from geff.solver import TerminalEvent, ErrorEvent, GEFSolver
 from geff.mbm import ModeSolver
 
-from geff.utility.eom import friedmann, gauge_field_ode, dlnkh, klein_gordon, check_accelerated_expansion
+from geff.utility.eom import friedmann, friedmann2, gauge_field_ode, dlnkh, klein_gordon, check_accelerated_expansion
 from geff.utility.mode import bd_classic, mode_equation_classic
 from geff.utility.boundary import boundary_pai
 from geff.utility.general import heaviside
@@ -51,10 +51,20 @@ from geff._docs import generate_docs, docs_models
 name : str = "PAI"
 """The models name."""
 
+Hdot = define_var("Hdot", 2, 0, "Time derivative of Hubble rate")
+Edot = define_var("Edot", 5, 0, "Time derivative of E^2")
+Bdot = define_var("Bdot", 5, 0, "Time derivative of B^2")
+Gdot = define_var("Gdot", 5, 0, "Time derivative of -EB")
+E1 = define_var("E1", 5, 0, "ErotE")
+B1 = define_var("B1", 5, 0, "BrotB")
+G1 = define_var("G1", 5, 0, "-ErotB")
+tmp = define_var("dlnkh", 1, 0, "dlnkh")
+
 quantities : dict={
             "time":[t], #time coordinate according to which EoMs are expressed
             "dynamical":[N, phi, dphi, kh], #variables which evolve in time according to an EoM
-            "static":[a, H, ddphi, xi, E, B, G], #variables which are derived from dynamical variables
+            "static":[a, H, Hdot, ddphi, xi, E, B, G, E1, B1, G1, tmp,
+                      Edot, Bdot, Gdot], #variables which are derived from dynamical variables
             "constant":[beta], #constant quantities in the model
             "function":[V, dV], #functions of variables such as scalar potentials
             "gauge":[GF] #Gauge fields whose dynamics is given in terms of bilinear towers of expectation values
@@ -68,7 +78,7 @@ def define_units(phi, dphi, V):
     #compute Hubble rate at t0
     rhoK = 0.5*dphi**2
     rhoV = V(phi)
-    H0 = friedmann( rhoK, rhoV )
+    H0 = friedmann( [rhoK, rhoV] )
     
     omega = H0 #Characteristic frequency is the initial Hubble rate in Planck units
     mu = 1. #Charatcterisic amplitude is the Planck mass (in Planck units)
@@ -107,8 +117,14 @@ def update_values(t, y, sys):
     sys.B.value = y[5]*np.exp(4*(y[3]-y[0]))
     sys.G.value = y[6]*np.exp(4*(y[3]-y[0]))
 
+    sys.G1.value = y[9]*np.exp(4*(y[3]-y[0]))
+
     #Hubble rate
-    sys.H.value = friedmann(0.5*sys.dphi**2, sys.V(sys.phi), 0.5*(sys.E+sys.B)*sys.omega**2)
+    rhos = [0.5*sys.dphi**2,  sys.V(sys.phi), (sys.E+sys.B)*sys.omega**2/2]
+    ps =   [0.5*sys.dphi**2, -sys.V(sys.phi), (sys.E+sys.B)*sys.omega**2/6]
+    sys.H.value = friedmann(rhos)
+
+    sys.Hdot.value = friedmann2(rhos, ps)
 
     #boundary term parameter
     sys.xi.value = sys.beta*(sys.dphi/(2*sys.H))

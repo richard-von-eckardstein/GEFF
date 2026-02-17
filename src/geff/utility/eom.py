@@ -5,7 +5,7 @@ import numpy as np
 import math
 from typing import Tuple
 
-def friedmann(*rhos) -> float:
+def friedmann(rhos) -> float:
     r"""
     Calculate the Hubble rate $H$ from the Friedmann equation.
 
@@ -21,6 +21,10 @@ def friedmann(*rhos) -> float:
     """
     Hsq = (1/3) * (sum(rhos)) 
     return np.sqrt(Hsq)
+
+def friedmann2(rhos, ps):
+    return -(sum(rhos) + sum(ps))/2
+
 
 def check_accelerated_expansion(rhos, ps):
     r"""
