@@ -20,7 +20,7 @@ class PowSpecS:
 
     Results are internally computed using numerical units, but are returned in physical units.
     """
-    def __init__(self, insys : BGSystem, naive=True):
+    def __init__(self, insys : BGSystem, naive=True, new=True):
         """
         Initialise the class from a GEF solution.
 
@@ -29,6 +29,10 @@ class PowSpecS:
         insys : BGSystem
             the GEF solution.
         """
+
+        if not(new):
+            
+            self.time_integral = self.time_integral_oldsource
 
         #Set GEF results to Hubble units.
         sys = BGSystem.from_system(insys, True)
@@ -571,9 +575,9 @@ class PowSpecS:
         K1 = -rvec[0,:]*((lx - ly)*A + (lx + ly)*B)*(Gxy - Gyx) #k^4/(aH)
         K2 = rvec[1,:]*(Exy + Bxy)*k # k
 
-        momfac = (1 - 6*( (1 - lx*ly)*A**2 + (1 + lx*ly)*B**2 ) )/2
+        momfac = -(1 - 6*( (1 - lx*ly)*A**2 + (1 + lx*ly)*B**2 ) )/2
         
-        K3 = rvec[2,:] * momfac * (Exy + Bxy)/k#k
+        K3 = -rvec[2,:] * momfac * (Exy + Bxy)/k#k
         K4 = rvec[3,:] * momfac * ( 2*a*H/k*(Exy + Bxy) - 2*xi*H*a/k*(Gxy + Gyx) - ((lx - ly)*A + (lx + ly)*B)*(Gxy - Gyx) ) #k^2/(aH) or k
 
         K5 = 4*rvec[4,:]*k/(a**2)*Exy #0
@@ -581,6 +585,24 @@ class PowSpecS:
         K6 = -2*rvec[5,:]*k/(a**2)*(Gxy + Gyx) #k
         
         L = K1 + K2 + K3 + K4 + K5 + K6
+        
+        return L*k**2 / (a**3*H)
+    
+    @staticmethod
+    def time_integral_oldsource(k, A, B, N, H, xi, rvec, lx, ly, Ax, dAx, Ay, dAy):
+        a = np.exp(N)
+
+        wx = dAx
+        wy = dAy
+
+        Gxy = wx*Ay*ly
+        Gyx = wy*Ax*lx
+
+        K4 = rvec[3,:]* (xi*H*a/k*(Gxy + Gyx)) #k^2/(aH) or k
+
+        K6 = -2*rvec[5,:]*k/(a**2)*(Gxy + Gyx) #k
+        
+        L =  K4 + K6
         
         return L*k**2 / (a**3*H)
     
