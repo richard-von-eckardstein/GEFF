@@ -99,6 +99,8 @@ DOCS = {
             the time coordinates corresponding to `errs`
         og_errs : list of NDArray
             the same as `errs` but without binning
+        indx_err : bool
+            if `True`, indicates that not a single error in the time-series was below $\varepsilon_{\rm thr}$
         """,
 
     "SpecSlice": r"""

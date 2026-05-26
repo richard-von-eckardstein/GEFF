@@ -221,12 +221,12 @@ class GaugeSpec(dict):
         else:
             errs = og_errs
         
-        errs, terr = self._process_error(errs, terr, err_thr)
+        errs, terr, indx_err = self._process_error(errs, terr, err_thr)
 
         if verbose:
-            self._error_summary(errs, terr, references)
+            self._error_summary(errs, terr, indx_err, err_thr, references)
 
-        return errs, terr, og_errs
+        return errs, terr, og_errs, indx_err
     
     def merge_spectra(self, spec : 'GaugeSpec'):
         """
@@ -385,14 +385,19 @@ class GaugeSpec(dict):
     def _process_error(self, errs, terr, err_thr):
         removals = []
         for err in errs:
-            #remove the first few errors where the density of modes is low:
-            removals.append(np.where(err < err_thr)[0][0])
+            try:
+                #remove the first few errors where the density of modes is low:
+                removals.append(np.where(err <= err_thr)[0][0])
+            except IndexError:
+                # Fallback if error remains consistently above err_thr -> take minimum error as threshold 
+                removals.append(np.where(err <= min(err))[0][0])
+
         #ind = 0
         ind = max(removals)
         errs = [err[ind:] for err in errs]
         terr = terr[ind:]
 
-        return errs, terr
+        return errs, terr, False
     
     def _bin_error(self, errs, binning):
         terr = self["t"]
@@ -410,23 +415,38 @@ class GaugeSpec(dict):
         return bin_errs, bin_terr
     
     @staticmethod
-    def _error_summary(bin_errs, bin_terr, references : list[str]=["E", "B", "G"]):
-        print("The mode-by-mode comparison finds the following relative deviations from the GEF solution:\n")
+    def _error_summary(bin_errs, bin_terr, indx_err, err_thr, references : list[str]=["E", "B", "G"]):
+        tbl = {}
+        for i, ref in enumerate(references):
+            err = 100*bin_errs[i]
+            tbl.update({ref: 
+                        {"RMS":(np.sqrt(np.sum(err**2)/len(err)), None),
+                         "initial":(err[0],bin_terr[0]),
+                         "final":(err[-1],bin_terr[-1]),
+                         "maximum":(max(err),bin_terr[np.argmax(err)]),
+                         "minimum":(min(err),bin_terr[np.argmin(err)]),}
+                         })
 
-        lst = []
-        for err in bin_errs:
-            rmserr = 100*np.sqrt(np.sum(err**2)/len(err))
-            finerr = 100*err[-1]
-            maxerr = 100*max(err)
+        if indx_err:
+            print(f"The error stayed consistently above an error threshold of {(100*err_thr):.1f}%:\n")
+            pattern = ["minimum",  "final"]
+        else:
+            pattern = ["minimum", "maximum", "initial", "final", "RMS"]
+        
+        row = []
+        for r in references:
+            col = [] 
+            for p in pattern:
+                if p in ["minimum", "maximum"]:
+                    col.append(f"{tbl[r][p][0]:.1f}%  at t={tbl[r][p][1]:.1f}")
+                elif p in ["initial", "final"]:
+                    col.append(f"{tbl[r][p][0]:.1f}% at t={tbl[r][p][1]:.1f}")
+                else:
+                     col.append(f"{tbl[r][p][0]:.1f}%")
+            row.append(col)
 
-            tmaxerr = bin_terr[np.argmax(err)]
-            tfinerr = bin_terr[-1]
-
-            lst.append([f"{maxerr:.1f}% at {tmaxerr:.1f}",
-                        f"{finerr:.1f}% at {tfinerr:.1f}",
-                        f"{rmserr:.1f}%"])
-
-        print(tabulate(lst, headers=["max", "final", "RMS"], showindex=references, tablefmt="simple")+"\n")
+        print(tabulate(row, headers=pattern, showindex=references, tablefmt="simple")+"\n")
+        print(rf"Errors are determined in the time interval [{min(bin_terr)},{max(bin_terr)}].")
         return
 
    
