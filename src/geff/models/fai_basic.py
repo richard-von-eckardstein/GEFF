@@ -131,6 +131,7 @@ def initial_conditions(sys, ntr):
     yini[3] = np.log(sys.kh.value)
 
     #initialise delta and rhoChi
+    sys.delta.value = 1.
     yini[4] = sys.delta.value
     yini[5] = sys.rhoChi.value
 
