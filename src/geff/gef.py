@@ -84,7 +84,7 @@ class BaseGEF:
         return
     
     @classmethod
-    def pring_ingredients(cls):
+    def print_ingredients(cls):
         """
         Print a list of known variables, functions and constants for this model
         """
@@ -186,19 +186,21 @@ class BaseGEF:
                     spec = MbM.compute_spectrum(nmodes, rtol=rtol)
                 print("Performing mode-by-mode comparison with GEF results.")
 
-                agreement, reinit_spec = self.mbm_crosscheck(spec, vals, err_tol= err_tol, err_thr=err_thr, binning=binning,
+                agreement, reinit_spec, indx_err = self.mbm_crosscheck(spec, vals, err_tol= err_tol, err_thr=err_thr, binning=binning,
                                                              **integrator_kwargs)
-
-                if agreement:
+                
+                if agreement and not(indx_err):
                     print("The mode-by-mode comparison indicates a convergent GEF run.\n")
                     done=True
-                
+                elif indx_err:
+                    print("Mode-by-mode comparison" + "\033[1m" + " failed" + "\033[0m. Returning GEF results and mode-by-mode data.")
+                    print("Check the above output for more details.")
+                    done=True
                 else:
                     t_reinit = reinit_spec["t"]
                     print(f"Attempting to solve GEF using self-correction starting from t={reinit_spec['t']:.1f}, N={reinit_spec['N']:.1f}.\n")
 
                     solver.set_initial_conditions_to_MbM(sol, reinit_spec)
-                
             else:
                 done=True
         
@@ -292,8 +294,10 @@ class BaseGEF:
             ref = [a.name for a in GF.zeros]
             cut = GF.cutoff.name
 
-            errs, terr, _ = spec.estimate_GEF_error(vals, references=ref, cutoff=cut,
+            errs, terr, og_errs, indx_err = spec.estimate_GEF_error(vals, references=ref, cutoff=cut,
                                                      err_thr=err_thr, binning=binning, **integrator_kwargs)
+            if indx_err:
+                return False, {}, True
 
             reinit_inds = []
             
@@ -313,7 +317,7 @@ class BaseGEF:
 
             reinit_slice = spec.tslice(ind)
 
-        return agreement, reinit_slice
+        return agreement, reinit_slice, False
 
     def load_GEFdata(self, path : str):
         """
