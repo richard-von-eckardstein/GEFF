@@ -110,7 +110,7 @@ def define_units(phi, dphi, V, rhoChi):
     #compute Hubble rate at t0
     rhoK = 0.5*dphi**2
     rhoV = V(phi)
-    H0 = friedmann( rhoK, rhoV, rhoChi )
+    H0 = friedmann( [rhoK, rhoV, rhoChi] )
     
     omega = H0 #Characteristic frequency is the initial Hubble rate
     mu = 1. #Charatcterisic amplitude is the Planck mass
@@ -158,8 +158,8 @@ def update_values(t, y, sys, atol=1e-20, rtol=1e-6):
     sys.G.value = y[8]*np.exp(4*(y[3]-y[0]))
 
     #Hubble rate
-    sys.H.value = ( friedmann(0.5*sys.dphi**2, sys.V(sys.phi), 
-                                0.5*(sys.E+sys.B)*sys.omega**2, sys.rhoChi*sys.omega**2) )
+    sys.H.value = ( friedmann([0.5*sys.dphi**2, sys.V(sys.phi), 
+                                0.5*(sys.E+sys.B)*sys.omega**2, sys.rhoChi*sys.omega**2]) )
 
     #conductivities
     sigmaE, sigmaB, ks = conductivity(sys.a.value, sys.H.value, sys.E.value,

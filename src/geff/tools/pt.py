@@ -74,8 +74,8 @@ class PowSpecT:
         r"""
         Compute the full tensor power spectrum.
 
-        The method lodes data on gauge modes $A_\lambda(t,k)$ from a file indicated by `mbm_file`.
-        The power spectrum is evaluated fpr `nmodes` log-spaced momenta $k \in [10^{4}a(0)H(0), 10 a(t_{\rm max}) H(t_{\rm max})]$
+        The method loades data on gauge modes $A_\lambda(t,k)$ from a file indicated by `mbm_file`.
+        The power spectrum is evaluated for `nmodes` log-spaced momenta $k \in [10^{4}a(0)H(0), 10 a(t_{\rm max}) H(t_{\rm max})]$
 
         Parameters
         ----------

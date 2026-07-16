@@ -86,7 +86,7 @@ class BaseGEF:
     @classmethod
     def print_ingredients(cls):
         """
-        Print a list of known variables, functions and constants for this model
+        Print a list of known variables, functions and constants for this model.
         """
         print("This GEF model knows the following variables:\n")
         for key, item in cls.GEFSolver.known_variables.items():
