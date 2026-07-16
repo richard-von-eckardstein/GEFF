@@ -456,7 +456,7 @@ class PowSpecT:
         cutUV = self._khN(Ngrid[ind])/k
         cutIR = min(pgrid)/k
         HN = self._HN(Ngrid)
-
+    
         logAs = np.linspace(np.log(max(0.5, cutIR)), np.log(cutUV), momgrid)
 
         Ax_rad = PchipInterpolator(np.log(pgrid), abs(A1))
