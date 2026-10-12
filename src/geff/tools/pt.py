@@ -153,8 +153,10 @@ class PowSpecT:
         PT["tot"] = np.zeros(ks.shape)
         for key in PT.keys():
             PT[key] = np.array(PT[key])
-            if ("+" in key) or ("-" in key):
+            if ("++" in key) or ("--" in key):
                 PT["tot"] += 0.5*PT[key]
+            elif "+-" in key:
+                PT["tot"] += PT[key]  #counting this contribution double since lambda,+- = lambda,-+
             elif key=="vac":
                 PT["tot"] += PT[key]
 
