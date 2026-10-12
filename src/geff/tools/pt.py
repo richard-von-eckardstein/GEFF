@@ -11,14 +11,117 @@ from types import NoneType
 
 __doc__ = DOCS["module"]
 
+def compute_pt(insys: BGSystem, spec : GaugeSpec, nmodes : int, FastGW : bool=True,
+                    atol_hom : float=1e-3, rtol_hom : float=1e-4, atol_green : float=1e-20, rtol_green : float=1e-4, momgrid : int=100
+                    ) -> Tuple[np.ndarray,dict]:
+    r"""
+    Compute the vacuum and the gauge-field-induced tensor power spectrum from a given GEF solution and the associated spectrum of gauge-field mode functions.
+
+    The function numerically computes the vacuum tensor power spectrum by solving the homogeneous tensor mode equation starting from Bunch--Davies initial conditions. To compute the induced tensor power spectrum, the function first determines the associated retarded Green function numerically, and then evaluates the time and momentum integral over the gauge-field source and retarded Green function.
+
+    The power spectra are computed for `nmodes` logarithmically-spaced external momenta 
+    $$k \in \left[10^{4}a(0)H(0), 10 \underset{t}{\rm max}a(t) H(t)\right]$$.
+
+    The function allows for a faster approximate calculation of the induced tensor power spectrum by setting `FastGW=True`. In this case, the code only computes the induced power spectrum based on the amplified gauge-field helicity as identified via the sign of the instability parameter, i.e., $\lambda = {\rm sign}\,\xi$. Other contributions to the induced power spectrum are set effectively to zero.
+
+    Parameters
+    ----------
+    insys: BGSystem
+        the GEF solution describing the homogeneous background evolution for which to compute the tensor power spectrum
+    spec : GaugeSpec
+        the spectrum of gauge-field mode functions associated with `insys`
+    nmodes : NDArray
+        the number of momenta for which the tensor power spectrum is to be computed
+    FastGW : bool
+        If `True`, only the expected dominant contributions to $\mathcal{P}_{T,\lambda}^{\mathrm{ind}}$ are computed
+    atol_hom : float
+        absolute tolerance used in computing the spectrum of vacuum tensor modes
+    rtol_hom : float
+        relative tolerance used in computing the spectrum of vacuum tensor modes
+    atol_green : float
+        absolute tolerance used in computing the retarded Green function 
+    rtol_hom : float
+        relative tolerance used in computing the spectrum of vacuum tensor modes
+    momgrid : int
+        the number of internal momenta used in the numerical integration of the induced tensor power spectrum.
+    
+    Returns
+    -------
+    ks : NDArray
+        the momenta $k$
+    PT : dict
+        a dictionary containing all contributions to the tensor power spectrum and its total.
+    """
+
+    pthelper = PowSpecT(insys)
+
+    k = np.logspace(np.log10(pthelper.mink), np.log10(10*pthelper.maxk), nmodes)
+    ks, tstarts = pthelper._find_tinit_bd(k, mode="k")
+    
+    Ngrid = spec["N"]
+    tgrid = spec["t"]
+    pgrid = spec["k"]
+
+    GaugeModes = {"+":(spec["Ap"], spec["dAp"]), "-":(spec["Am"], spec["dAm"])}
+    
+    indend = np.argmin(abs(Ngrid-max(insys.N)))
+
+    #TODO: write up the generating lists and dicts
+    poldict = {"+":1,"-":-1}
+    pols_to_compute = ... #continue from here
+    pols = ...
+
+    PT = {"tot":[], "vac":[]} + {f"ind{i},{j}{k}":[] for i in pols for j in pols for k in pols}
+
+    GWpols = [("+", 1), ("-",-1)]
+
+    gaugepols=[(("+",1),("+",1)),
+                (("+",1),("-",-1)),
+                    (("-",-1),("-",-1))]
+
+    sign = np.sign(insys.xi[0])
+
+    for i, k in enumerate(ks):
+        tstart = tstarts[i]
+
+        uk, _ = pthelper.compute_homogeneous(k, tstart, tgrid, atol=atol_hom, rtol=rtol_hom)
+        Green = pthelper.compute_green(k, uk, tstart, tgrid, indend, atol=atol_green, rtol=rtol_green)
+        
+        PT["vac"].append(pthelper.compute_ptvac(k, uk[indend]))
+
+        for lgrav in GWpols:
+            for mu in gaugepols:
+                GWpol = lgrav[1]
+
+                Ax = GaugeModes[mu[0][0]][0]
+                dAx = GaugeModes[mu[0][0]][1]
+                lx = mu[0][1]
+                Ay = GaugeModes[mu[1][0]][0]
+                dAy = GaugeModes[mu[1][0]][1]
+                ly = mu[1][1]
+
+                if FastGW and (lx != sign or ly != sign):
+                    PT[f"ind{lgrav[0]},{mu[0][0]}{mu[1][0]}"].append(0.)
+                else:
+                    PT[f"ind{lgrav[0]},{mu[0][0]}{mu[1][0]}"].append(
+                        pthelper.compute_ptind(k, GWpol, Ngrid, indend, Green, pgrid, lx, Ax, dAx, ly, Ay, dAy, momgrid) )
+
+    PT["tot"] = np.zeros(ks.shape)
+    for key in PT.keys():
+        PT[key] = np.array(PT[key])
+        if ("+" in key) or ("-" in key):
+            PT["tot"] += 0.5*PT[key]
+        elif key=="vac":
+            PT["tot"] += PT[key]
+
+    #this returns k with units restored. Needs to be matched by omega_GW
+    return ks*insys.omega, PT
+
+#TODO: define the PT class for storing, loading, and accessing the power spectrum.
+
 class PowSpecT:
     r"""
-    A class used to compute the tensor power spectrum including vacuum and gauge-field induced contributions.
-
-    These main method of this module is `compute_pt`, which computes both the vacuum and gauge-field induced contribution
-      to the tensor power spectrum, $\mathcal{P}_{T,\lambda}^{\mathrm{vac}}$ and $\mathcal{P}_{T,\lambda}^{\mathrm{ind}}$.
-
-    Results are internally computed using numerical units, but are returned in physical units.
+    A helper class used by `compute_pt` for computing the vacuum and gauge-field-induced tensor power spectrum from a given GEF solution and mode spectrum.
     """
     def __init__(self, insys : BGSystem):
         """
@@ -67,99 +170,6 @@ class PowSpecT:
 
         self._etaf = CubicSpline(self._t, soleta.y[0,:])
         return
-    
-    def compute_pt(self, nmodes : int, spec : GaugeSpec, FastGW : bool=True,
-                    atols : list=[1e-3,1e-20], rtols : list=[1e-4,1e-4], momgrid : int=100
-                    ) -> Tuple[np.ndarray,dict]:
-        r"""
-        Compute the full tensor power spectrum.
-
-        The method loades data on gauge modes $A_\lambda(t,k)$ from a file indicated by `mbm_file`.
-        The power spectrum is evaluated for `nmodes` log-spaced momenta $k \in [10^{4}a(0)H(0), 10 a(t_{\rm max}) H(t_{\rm max})]$
-
-        Parameters
-        ----------
-        nmodes : NDArray
-            the number of momenta
-        ModePath : str
-            path to a file containing gauge-field mode functions
-        FastGW : bool
-            If `True`, only the expected dominant contributions to $\mathcal{P}_{T,\lambda}^{\mathrm{ind}}$ are computed
-        atols : list
-            absolute tolerance for `compute_homogeneous` (index 0) and `compute_green` (index 1)
-        rtols : list
-            relative tolerance for `compute_homogeneous` (index 0) and `compute_green` (index 1)
-        momgrid : int
-            passed to `compute_ptind`
-        
-        Returns
-        -------
-        ks : NDArray
-            the momenta $k$
-        PT : dict
-            a dictionary containing all contributions to the tensor power spectrum and its total.
-        """
-
-        k = np.logspace(np.log10(self.mink), np.log10(10*self.maxk), nmodes)
-        ks, tstarts = self._find_tinit_bd(k, mode="k")
-        
-        Ngrid = spec["N"]
-        tgrid = spec["t"]
-        pgrid = spec["k"]
-
-        GaugeModes = {"+":(spec["Ap"], spec["dAp"]), "-":(spec["Am"], spec["dAm"])}
-        
-        indend = np.argmin(abs(Ngrid-max(self._N)))
-
-        PT = {"tot":[], "vac":[], "ind+,++":[], "ind+,+-":[], "ind+,--":[], "ind-,++":[], "ind-,+-":[], "ind-,--":[]}
-
-        GWpols = [("+", 1), ("-",-1)]
-
-        gaugepols=[(("+",1),("+",1)),
-                    (("+",1),("-",-1)),
-                        (("-",-1),("-",-1))]
-
-        sign = np.sign(self._xi[0])
-
-        for i, k in enumerate(ks):
-            tstart = tstarts[i]
-
-            if k > 10**(5/2)*self.maxk:
-                for key in PT.keys():
-                    PT[key].append(0)
-            else:
-                uk, _ = self.compute_homogeneous(k, tstart, tgrid, atol=atols[0], rtol=rtols[0])
-                Green = self.compute_green(k, uk, tstart, tgrid, indend, atol=atols[1], rtol=rtols[1])
-                
-                PT["vac"].append(self.compute_ptvac(k, uk[indend]))
-
-                for lgrav in GWpols:
-                    for mu in gaugepols:
-                        GWpol = lgrav[1]
-
-                        Ax = GaugeModes[mu[0][0]][0]
-                        dAx = GaugeModes[mu[0][0]][1]
-                        lx = mu[0][1]
-                        Ay = GaugeModes[mu[1][0]][0]
-                        dAy = GaugeModes[mu[1][0]][1]
-                        ly = mu[1][1]
-
-                        if FastGW and (lx != sign or ly != sign):
-                            PT[f"ind{lgrav[0]},{mu[0][0]}{mu[1][0]}"].append(0.)
-                        else:
-                            PT[f"ind{lgrav[0]},{mu[0][0]}{mu[1][0]}"].append(
-                                self.compute_ptind(k, GWpol, Ngrid, indend, Green, pgrid, lx, Ax, dAx, ly, Ay, dAy, momgrid) )
-
-        PT["tot"] = np.zeros(ks.shape)
-        for key in PT.keys():
-            PT[key] = np.array(PT[key])
-            if ("+" in key) or ("-" in key):
-                PT["tot"] += 0.5*PT[key]
-            elif key=="vac":
-                PT["tot"] += PT[key]
-
-        #this returns k with units restored. Needs to be matched by omega_GW
-        return ks*self._omega, PT
     
     def compute_homogeneous(self, k : float, tvac : float, teval : np.ndarray|NoneType, atol : float=1e-3, rtol : float=1e-4) -> Tuple[np.ndarray, np.ndarray]:
         r"""
