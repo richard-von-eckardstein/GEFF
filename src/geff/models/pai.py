@@ -27,7 +27,6 @@ The model knows the following variables:
 
 The model expects the following input:
 * `phi`, `dphi` - *initial data on the inflaton, $\varphi$, $\dot\varphi$*
-* `rhoChi` - *initial data on the fermion energy density, $\rho_{\chi}$*
 * `beta` - *coupling strength, $\beta$*
 * `V`, `dV` - *potential shape, $V(\varphi)$, $V_{,\varphi}(\varphi)$*
 
@@ -41,7 +40,7 @@ from geff.bgtypes import t, N, a, H, phi, dphi, ddphi, V, dV, E, B, G, xi, kh, b
 from geff.solver import TerminalEvent, ErrorEvent, GEFSolver
 from geff.mbm import ModeSolver
 
-from geff.utility.eom import friedmann, friedmann2, gauge_field_ode, dlnkh, klein_gordon, check_accelerated_expansion
+from geff.utility.eom import friedmann, gauge_field_ode, dlnkh, klein_gordon, check_accelerated_expansion
 from geff.utility.mode import bd_classic, mode_equation_classic
 from geff.utility.boundary import boundary_pai
 from geff.utility.general import heaviside
@@ -51,20 +50,11 @@ from geff._docs import generate_docs, docs_models
 name : str = "PAI"
 """The models name."""
 
-Hdot = define_var("Hdot", 2, 0, "Time derivative of Hubble rate")
-Edot = define_var("Edot", 5, 0, "Time derivative of E^2")
-Bdot = define_var("Bdot", 5, 0, "Time derivative of B^2")
-Gdot = define_var("Gdot", 5, 0, "Time derivative of -EB")
-E1 = define_var("E1", 5, 0, "ErotE")
-B1 = define_var("B1", 5, 0, "BrotB")
-G1 = define_var("G1", 5, 0, "-ErotB")
-tmp = define_var("dlnkh", 1, 0, "dlnkh")
 
 quantities : dict={
             "time":[t], #time coordinate according to which EoMs are expressed
             "dynamical":[N, phi, dphi, kh], #variables which evolve in time according to an EoM
-            "static":[a, H, Hdot, ddphi, xi, E, B, G, E1, B1, G1, tmp,
-                      Edot, Bdot, Gdot], #variables which are derived from dynamical variables
+            "static":[a, H, ddphi, xi, E, B, G], #variables which are derived from dynamical variables
             "constant":[beta], #constant quantities in the model
             "function":[V, dV], #functions of variables such as scalar potentials
             "gauge":[GF] #Gauge fields whose dynamics is given in terms of bilinear towers of expectation values
@@ -96,6 +86,7 @@ def initial_conditions(sys, ntr):
 
     #needs to be computed
     sys.initialise("kh")( abs(sys.dphi)*sys.beta )
+    yini[3] = np.log(sys.kh.value)
 
     #all gauge-field expectation values are assumed to be 0 at initialisation
     return yini
@@ -117,14 +108,9 @@ def update_values(t, y, sys):
     sys.B.value = y[5]*np.exp(4*(y[3]-y[0]))
     sys.G.value = y[6]*np.exp(4*(y[3]-y[0]))
 
-    sys.G1.value = y[9]*np.exp(4*(y[3]-y[0]))
-
     #Hubble rate
     rhos = [0.5*sys.dphi**2,  sys.V(sys.phi), (sys.E+sys.B)*sys.omega**2/2]
-    ps =   [0.5*sys.dphi**2, -sys.V(sys.phi), (sys.E+sys.B)*sys.omega**2/6]
     sys.H.value = friedmann(rhos)
-
-    sys.Hdot.value = friedmann2(rhos, ps)
 
     #boundary term parameter
     sys.xi.value = sys.beta*(sys.dphi/(2*sys.H))

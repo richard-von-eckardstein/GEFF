@@ -54,8 +54,8 @@ class BGSystem:
     def from_system(cls, sys : 'BGSystem', copy : bool=False) -> 'BGSystem':
         """Initialize a new `BGSystem` from an existing instance.
 
-        The new instance is created with the same quantities, reference frequency and amplitude as the original.
-        If specified, the `Quantity` instances are also copied to the new BGSystem
+        The new instance is created with the same quantities, reference frequency and energy scale as the original.
+        If `copy=True` the initialized `Quantity` instances are also copied to the new `BGSystem`.
 
         Parameters
         ----------
@@ -201,7 +201,7 @@ class BGSystem:
 
         Returns
         -------
-        vals : list of Val
+        vals : list of Constant
             the list of `Constant` instances.
         """
 
@@ -269,7 +269,9 @@ class BGSystem:
             the name of the object
         """
 
-        delattr(self, name)
+        if hasattr(self, name):
+            delattr(self, name)
+
         self.quantities.pop(name)
         return
     
@@ -315,7 +317,7 @@ class BGSystem:
         ----------
         name : str
             the name of the new object.
-        args : list of BGVal
+        args : list of Val
             the 'args' parameter of the new object.
         qu_omega : int
             the 'u_omega' parameter of the new object.
@@ -378,7 +380,7 @@ class BGSystem:
 
         Parameters
         ----------
-        path : None or str
+        path : str
             Path to load data from
 
         Raises
@@ -408,7 +410,7 @@ class BGSystem:
         #Store current units to switch back to later
         og_units=self.units
 
-        #GEF data is always stored untiless, thus it is assumed to be untiless when loaded.
+        #GEF data is always stored unitless, thus it is assumed to be unitless when loaded.
         self.units = False
         #Load data into background-value attributes
         for key, values in data.items():
@@ -423,7 +425,7 @@ class BGSystem:
     
 class Quantity:
     name : ClassVar[str]= ""
-    """The objects name"""
+    """The object's name"""
     description : ClassVar[str]= ""
     """A brief description of the object"""
     u_omega : ClassVar[int] = 0
@@ -435,7 +437,7 @@ class Quantity:
         """
         Create a new Quantity as part of a BGSystem
 
-        The units of the new object matches those of the BGSystem
+        The units of the new object match those of the BGSystem
 
         Parameters
         ----------
@@ -517,7 +519,7 @@ class Val(Quantity):
     
     @property
     def value(self) -> float:
-        """The objects value in its respective units."""
+        """The object's value in its respective units."""
         return self._value*self._conversion**self._units
     
     @value.setter
@@ -610,7 +612,7 @@ class Func(Quantity):
 
         Parameters
         ----------
-        func : NDArray
+        func : Callable
             the underlying function `f(*args)` of the instance
         sys : BGSystem
             the BGSystem to which the instance belongs
@@ -618,9 +620,9 @@ class Func(Quantity):
         Raises
         ------
         TypeError
-            if the number of arguments of `func` do not match `args`
+            if the number of arguments of `func` does not match the expected number of arguments
         ValueError
-            if the return of`func` can't be converted to `dtype`
+            if the returned value of`func` can't be converted to `dtype`
         """
         super().__init__(sys)
         func = np.vectorize(func, otypes=[self.dtype])
@@ -684,7 +686,7 @@ class Variable(Val):
 
         Parameters
         ----------
-        value : NDArray
+        value : NDArray or float
             the underlying array of the instance
         sys : BGSystem
             the BGSystem to which the instance belongs
@@ -701,7 +703,7 @@ class Variable(Val):
     
     @property
     def value(self) -> np.ndarray:
-        """The objects value in its respective units."""
+        """The object's value in its respective units."""
         return self._value*self._conversion**(self._units)
 
     @value.setter
@@ -717,8 +719,8 @@ class Constant(Val):
 
         Parameters
         ----------
-        value : NDArray
-            the underlying array of the instance
+        value : float
+            the underlying float of the instance
         sys : BGSystem
             the BGSystem to which the instance belongs
 
@@ -832,6 +834,8 @@ def define_func(qname : str, func_args : list[Val], qu_omega : int, qu_mu : int,
     ----------
     qname : str
         the `name` attribute of the subclass
+    func_args : list of Val
+        defines the argument signature of the `Func` subclass
     qu_omega : int
         the `u_omega` attribute of the subclass
     qu_mu : int
@@ -901,7 +905,7 @@ def define_gauge(qname : str, qzeros : list[Variable], qcutoff : Variable):
 #Add docstrings
 generate_docs(docs_bgtypes.DOCS)
     
-#Some usful pre-defined quantities
+#Some useful pre-defined quantities
 #Space--time variables:
 t=define_var("t", -1, 0, "cosmic time")
 N=define_var("N", 0, 0, "e-folds")
@@ -915,7 +919,7 @@ ddphi=define_var("ddphi", 2, 1, "inflaton acceleration")
 
 #Inflaton potential
 V=define_func("V", [phi], 2, 2, "scalar potential")
-dV=define_func("dV", [phi], 2, 2, "scalar-potential derivative")
+dV=define_func("dV", [phi], 2, 1, "scalar-potential derivative")
 
 #Gauge-field variables:
 E=define_var("E", 4, 0, "electric-field expectation value, E^2")
