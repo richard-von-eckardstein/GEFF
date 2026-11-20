@@ -500,7 +500,7 @@ class PowSpecT:
                 Ay = Afuncy(np.log(k*(A-B)))
                 dAy = dAfuncy(np.log(k*(A-B)))
 
-                mom =  abs( l1*l2 + 2*lgrav*( (l1+l2)*A + (l1-l2)*B ) + 4*(A**2 - B**2) + 8*lgrav*A*B*( (l1-l2)*A - (l1+l2)*B ) - 16*l1*l2*A**2*B**2 )
+                mom =  abs( l1*l2 + 2*lgrav*( (l1+l2)*A + (l1-l2)*B ) + 4*(A**2 - B**2) + 8*lgrav*A*B*( (l1-l2)*A - (l1+l2)*B ) - 16*l1*l2*A**2*B**2 )/4
                 z = max(A+B,A-B)
                 mask = np.where(z<self._khN(Ngrid)/k, 1, 0)
 
