@@ -5,7 +5,7 @@ from scipy.interpolate import CubicSpline, PchipInterpolator
 from scipy.integrate import solve_ivp
 from scipy.integrate import quad, simpson
 from .bgtypes import Variable, Constant, Func, BGSystem
-from .utility.mode  import mode_equation_classic, bd_classic
+from .utility.mode  import mode_equation_classic, bd_classic, approximate_conformal_time
 from typing import Tuple, Callable, ClassVar
 from types import NoneType
 from ._docs import generate_docs, docs_mbm
@@ -567,8 +567,6 @@ class BaseModeSolver:
         self._t = sys.t.value
         self._N = sys.N.value
         kh = getattr(sys, self.cutoff)
-        a = np.exp(self._N)
-
         self._khf = CubicSpline(self._t, kh)
 
         self._kwargs_ode = {kwarg:None for kwarg in self._ode_dict.values()}
@@ -590,9 +588,9 @@ class BaseModeSolver:
                 value = getattr(sys, key).value
                 func =  CubicSpline(self._t, value*np.ones_like(self._t))
             else:
-                raise ValueError(f"'{key}' should refer to either a 'Val' or 'Func' subclass.")
+                raise TypeError(f"'{key}' should refer to either a 'Val' or 'Func' subclass.")
                 
-            if key in self._ode_dict.keys():
+            if key in self._ode_dict:
                 kwarg = self._ode_dict[key]
                 self._kwargs_ode[kwarg] = func
             if key in self._bd_dict.values():
@@ -600,19 +598,17 @@ class BaseModeSolver:
                 self._kwargs_bd[kwarg] = func
         
         #compute the evolution of conformal time for the phases
-        af = CubicSpline(self._t, a)
-        def deta(t, y): return 1/af(t)
+        #af = CubicSpline(self._t, a)
+        #def deta(t, y): return 1/af(t)
         
-        soleta = solve_ivp(deta, [min(self._t), max(self._t)], np.array([0]), t_eval=self._t)
+        #soleta = solve_ivp(deta, [min(self._t), max(self._t)], np.array([0]), t_eval=self._t)
 
-        self.__eta = soleta.y[0,:]
+        self.__eta = approximate_conformal_time(sys.N.value, sys.H.value) #soleta.y[0,:]
 
         #find lowest t value corresponding to kh(t) = 10^4 kh(0)
         self.__tmin = self._t[np.searchsorted(kh, 10**4*kh[0], "right")]
 
         sys.units = og_units
-        
-        return
     
     def compute_spectrum(self, nvals : int, t_interval : tuple|NoneType=None, **SolverKwargs) -> GaugeSpec:
         r"""
@@ -795,14 +791,14 @@ class BaseModeSolver:
         
         #the mode was in vacuum before tstart
         yvac = np.array([self.initialise_in_bd(t, k, **self._kwargs_bd) for t in teval[:istart]]).T 
-        phasevac = (np.exp(-1j*k*eta[:istart]))
+        phasevac = np.exp(-1j*k*(eta[:istart] - eta[istart]))
         vac = yvac * phasevac
 
         #Create array of mode evolution stringing together vacuum and non-vacuum time evolutions to get evolution from t0 to tend
-        yp = np.concatenate([(vac[0,:] + 1j*vac[2,:]), yp*np.exp(-1j*k*eta[istart])])
-        dyp = np.concatenate([(vac[1,:] + 1j*vac[3,:]), dyp*np.exp(-1j*k*eta[istart])])
-        ym = np.concatenate([(vac[4,:] + 1j*vac[6,:]), ym*np.exp(-1j*k*eta[istart])])
-        dym = np.concatenate([(vac[5,:] + 1j*vac[7,:]), dym*np.exp(-1j*k*eta[istart])])
+        yp = np.concatenate([(vac[0,:] + 1j*vac[2,:]), yp])
+        dyp = np.concatenate([(vac[1,:] + 1j*vac[3,:]), dyp])
+        ym = np.concatenate([(vac[4,:] + 1j*vac[6,:]), ym])
+        dym = np.concatenate([(vac[5,:] + 1j*vac[7,:]), dym])
 
         return yp, dyp, ym, dym
     

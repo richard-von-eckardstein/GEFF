@@ -15,5 +15,6 @@ debug/*debug*.py
 !src/GEFF/data/*
 !debug/data
 *.egg-info*
+dev/data/
 
 

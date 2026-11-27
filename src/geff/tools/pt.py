@@ -462,16 +462,16 @@ class PowSpecT:
         logAs = np.linspace(np.log(max(0.5, cutIR)), np.log(cutUV), momgrid)
 
         Ax_rad = PchipInterpolator(np.log(pgrid), abs(A1))
-        Ax_phase = PchipInterpolator(np.log(pgrid), np.unwarp(np.angle(A1)))
+        Ax_phase = PchipInterpolator(np.log(pgrid), np.arccos(A1.real/abs(A1)))
         
         dAx_rad = PchipInterpolator(np.log(pgrid), abs(dA1))
-        dAx_phase = PchipInterpolator(np.log(pgrid), np.unwarp(np.angle(dA1)))
+        dAx_phase = PchipInterpolator(np.log(pgrid), np.arccos(dA1.real/abs(dA1)))
 
         Ay_rad = PchipInterpolator(np.log(pgrid), abs(A2))
-        Ay_phase = PchipInterpolator(np.log(pgrid), np.unwarp(np.angle(A2)))
+        Ay_phase = PchipInterpolator(np.log(pgrid), np.arccos(A2.real/abs(A2)))
         
         dAy_rad = PchipInterpolator(np.log(pgrid), abs(dA2))
-        dAy_phase = PchipInterpolator(np.log(pgrid), np.unwarp(np.angle(dA2)))
+        dAy_phase = PchipInterpolator(np.log(pgrid), np.arccos(dA2.real/abs(dA2)))
 
         def Afuncx(x): return Ax_rad(x)*np.exp(1j*Ax_phase(x))
         def dAfuncx(x): return dAx_rad(x)*np.exp(1j*dAx_phase(x))

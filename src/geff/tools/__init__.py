@@ -6,5 +6,4 @@ Currently, the following tools are available:
 2. Compute and analyze the gravitational wave spectrum using `geff.tools.gw`.
 """
 from .pt import PowSpecT
-from .ps import PowSpecS
 from .gw import omega_gw

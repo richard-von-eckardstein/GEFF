@@ -1,8 +1,37 @@
 """
 A module defining equations used to define a `GEFF.mbm.ModeSolver`.
 """
+
 import numpy as np
-from typing import Callable
+from collections.abc import Callable
+
+
+def approximate_conformal_time(N, H, deg=1):
+    H = np.asarray(H, dtype=float)*np.ones_like(N) #convert H to an array if it is a constant
+    eN = np.exp(-N)
+
+    if deg==0:
+        deltaeta = 2*(eN[:-1] - eN[1:])/(H[1:]+H[:-1])
+    elif deg==1:
+        dN = np.diff(N)
+        g = 1/H
+    
+        w0 = -np.expm1(-dN)
+        w1 = (w0 - dN * np.exp(-dN)) / dN
+    
+        deltaeta = eN[:-1] * (
+            w0 * g[:-1]
+            + w1 * np.diff(g)
+        ) 
+    else:
+        raise ValueError("The value of 'deg' has to be 0 or 1.")
+    
+    tail = np.concatenate([
+        np.cumsum(deltaeta[::-1])[::-1],
+        [0.0]
+    ])
+
+    return -(tail + eN[-1] / H[-1])
 
 
 def bd_classic(t: float, k : float) -> np.ndarray:
