@@ -12,7 +12,8 @@ class DevDataSet:
         self.model = self._define_model()
 
         #define path variables
-        self.paths = {key : DATAPATH / (key + f"_{modelname}_b{beta}.dat") for key in ["gef", "mbm"]}
+        self.paths = {"gef" : DATAPATH / ("gef" + f"_{modelname}_b{beta}.dat"),
+                      "mbm" : DATAPATH / ("mbm" + f"_{modelname}_b{beta}.npz")}
 
     def get_data(self):
         if not all(self._check_data().values()):

@@ -6,10 +6,10 @@ from scipy.integrate import solve_ivp
 from scipy.integrate import quad, simpson
 from .bgtypes import Variable, Constant, Func, BGSystem
 from .utility.mode  import mode_equation_classic, bd_classic, approximate_conformal_time
-from typing import Tuple, Callable, ClassVar
+from _collections_abc import Callable
+from typing import ClassVar
 from types import NoneType
 from ._docs import generate_docs, docs_mbm
-from tabulate import tabulate
 
 
 class GaugeSpec(dict):
@@ -45,7 +45,7 @@ class GaugeSpec(dict):
         super().__init__(in_dict)
 
     @classmethod
-    def read_spec(cls, path : str):
+    def read_spec(cls, path : str, format="new"):
         """
         Initialise the class from a file.
 
@@ -59,25 +59,27 @@ class GaugeSpec(dict):
         spec : GaugeSpec
             the imported spectrum
         """
-        input_df = pd.read_table(path, sep=",")
-        dataAp = input_df.values
+        if format == "old":
+            input_df = pd.read_table(path, sep=",")
+            dataAp = input_df.values
 
-        x = np.arange(3,dataAp.shape[1], 4)
-        
-        t = np.asarray(dataAp[1:,1], dtype=float)
-        N = np.asarray(dataAp[1:,2], dtype=float)
-        logk = np.array([(complex(dataAp[0,y])).real for y in x])
-        Ap = np.array([[complex(dataAp[i+1,y]) for i in range(len(N))] for y in x])
-        dAp = np.array([[complex(dataAp[i+1,y+1]) for i in range(len(N))] for y in x])
-        Am = np.array([[complex(dataAp[i+1,y+2]) for i in range(len(N))] for y in x])
-        dAm = np.array([[complex(dataAp[i+1,y+3]) for i in range(len(N))] for y in x])
+            x = np.arange(3,dataAp.shape[1], 4)
+            
+            t = np.asarray(dataAp[1:,1], dtype=float)
+            N = np.asarray(dataAp[1:,2], dtype=float)
+            logk = np.array([(complex(dataAp[0,y])).real for y in x])
+            Ap = np.array([[complex(dataAp[i+1,y]) for i in range(len(N))] for y in x])
+            dAp = np.array([[complex(dataAp[i+1,y+1]) for i in range(len(N))] for y in x])
+            Am = np.array([[complex(dataAp[i+1,y+2]) for i in range(len(N))] for y in x])
+            dAm = np.array([[complex(dataAp[i+1,y+3]) for i in range(len(N))] for y in x])
 
-        k = 10**logk
+            k = 10**logk
 
-        spec = cls({"t":t, "N":N, "k":k,
-                        "Ap":Ap, "dAp":dAp, "Am":Am, "dAm":dAm})
-        
-        return spec
+            return cls({"t":t, "N":N, "k":k,
+                            "Ap":Ap, "dAp":dAp, "Am":Am, "dAm":dAm})
+        else:
+            with np.load(path, allow_pickle=False) as data:
+                return cls(dict(data))
     
     def save_spec(self, path : str):
         """
@@ -88,29 +90,9 @@ class GaugeSpec(dict):
         path : str
             path to the data 
         """
-        thinning = 1
-        N = np.array([np.nan]+list(self["N"][-1::-thinning][::-1]))
-        t = np.array([np.nan]+list(self["t"][-1::-thinning][::-1]))
-
-        dic = {"t":t, "N":N}
-
-        for j, k in enumerate(self["k"]):
-            spec_slice = self.kslice(j)
-            logk = np.log10(spec_slice["k"])
-            for key in ["Ap", "dAp", "Am", "dAm"]:
-                dictmp = {key + "_" + str(j) :np.array([logk] + 
-                                                       list(spec_slice[key][-1::-thinning][::-1]))}
-                dic.update(dictmp)
-    
-        dir_name = os.getcwd()
-    
-        path = os.path.join(dir_name, path)
-    
-        output_df = pd.DataFrame(dic)  
-        output_df.to_csv(path)
+        with open(path, "wb") as f:
+            np.savez_compressed(f, **self)
         
-        return
-
     def get_dim(self) -> dict:
         """
         Get the number of time coordinates and momenta stored in the spectrum.
@@ -208,26 +190,6 @@ class GaugeSpec(dict):
         
         return FMbM
     
-    def estimate_GEF_error(self, BG : BGSystem, references : list[str]=["E", "B", "G"], cutoff : str="kh",
-                                    err_thr : float=0.025, binning : int|NoneType=5, verbose : bool=True,
-                                    **IntegratorKwargs) -> Tuple[list, np.ndarray, list]:
-        
-
-        og_errs = self._estimate_error(BG, references, cutoff, **IntegratorKwargs)
-        terr = self["t"]
-
-        if binning is not None:
-            errs, terr = self._bin_error(og_errs, binning)
-        else:
-            errs = og_errs
-        
-        errs, terr, indx_err = self._process_error(errs, terr, err_thr)
-
-        if verbose:
-            self._error_summary(errs, terr, indx_err, err_thr, references)
-
-        return errs, terr, og_errs, indx_err
-    
     def merge_spectra(self, spec : 'GaugeSpec'):
         """
         Combine two spectra with the same momenta $k$ but unequal times $t$.
@@ -256,7 +218,6 @@ class GaugeSpec(dict):
             else:
                 if key != "k":
                     self[key] = np.concatenate([self[key][:,:ind], spec[key]], axis=1)
-        return
     
     def add_momenta(self, spec : 'GaugeSpec'):
         """
@@ -303,8 +264,6 @@ class GaugeSpec(dict):
         self["k"] = np.concatenate(newks)
         for md in mds:
             self[md] = np.concatenate(newmodes[md], axis=0)
-
-        return
     
     def remove_momenta(self, ind):
         """
@@ -318,7 +277,6 @@ class GaugeSpec(dict):
         self["k"] = np.delete(self["k"], ind)
         for md in ["Ap", "dAp", "Am", "dAm"]:
             self[md] = np.delete(self[md], ind, axis=0)
-        return
     
     def _check_overlap(self, t):
         mask = np.isin(t, self["t"], assume_unique=True)
@@ -347,107 +305,6 @@ class GaugeSpec(dict):
         BG.units = (units)
 
         return self["cut"]
-    
-    def _get_reference(self, BG : BGSystem, references=["E", "B", "G"], cutoff="kh"): 
-        units = BG.units
-        BG.units = (False)
-
-        scale = getattr(BG, cutoff)
-
-        bl, mask = self._check_overlap(BG.t)
-
-        Fref = []
-        for val in references: 
-            val_arr = (getattr(BG, val)*(np.exp(BG.N)/scale)**4)
-            if bl:
-                Fref.append( val_arr[mask] )
-            else:
-                Fref.append( CubicSpline(BG.t, val_arr)(self["t"]) ) 
-
-        BG.units = (units)
-
-        return Fref
-    
-    
-    def _estimate_error(self, BG : BGSystem, references : list[str]=["E", "B", "G"], cutoff : str="kh",
-                         **IntegratorKwargs):
-        FMbM = self.integrate(BG, n=0, cutoff=cutoff, **IntegratorKwargs)
-        Fref = self._get_reference(BG, references, cutoff)
-
-        errs = []
-
-        for i, spl in enumerate(Fref):
-            err =  np.minimum(1e3, abs( 1 - (FMbM[:,i,0]+1e-20)/(spl+1e-20) )) #avoid divide by zeros
-            errs.append(np.where(np.isnan(err), 10.0, err))
-
-        return errs
-    
-    def _process_error(self, errs, terr, err_thr):
-        removals = []
-        for err in errs:
-            try:
-                #remove the first few errors where the density of modes is low:
-                removals.append(np.where(err <= err_thr)[0][0])
-            except IndexError:
-                # Fallback if error remains consistently above err_thr -> take minimum error as threshold 
-                removals.append(np.where(err <= min(err))[0][0])
-
-        #ind = 0
-        ind = max(removals)
-        errs = [err[ind:] for err in errs]
-        terr = terr[ind:]
-
-        return errs, terr, False
-    
-    def _bin_error(self, errs, binning):
-        terr = self["t"]
-
-        bin_terr = terr[::-binning][::-1]
-        tbins = bin_terr[1:] + (bin_terr[1:] - bin_terr[:-1])/2
-        count, _  = np.histogram(terr, bins=tbins)
-
-        bin_errs = []
-        for err in errs:
-            sum, _  = np.histogram(terr, bins=tbins, weights=err)
-            bin_errs.append(sum/count)
-        bin_terr = bin_terr[2:] 
-
-        return bin_errs, bin_terr
-    
-    @staticmethod
-    def _error_summary(bin_errs, bin_terr, indx_err, err_thr, references : list[str]=["E", "B", "G"]):
-        tbl = {}
-        for i, ref in enumerate(references):
-            err = 100*bin_errs[i]
-            tbl.update({ref: 
-                        {"RMS":(np.sqrt(np.sum(err**2)/len(err)), None),
-                         "initial":(err[0],bin_terr[0]),
-                         "final":(err[-1],bin_terr[-1]),
-                         "maximum":(max(err),bin_terr[np.argmax(err)]),
-                         "minimum":(min(err),bin_terr[np.argmin(err)]),}
-                         })
-
-        if indx_err:
-            print(f"The error stayed consistently above an error threshold of {(100*err_thr):.1f}%:\n")
-            pattern = ["minimum",  "final"]
-        else:
-            pattern = ["minimum", "maximum", "initial", "final", "RMS"]
-        
-        row = []
-        for r in references:
-            col = [] 
-            for p in pattern:
-                if p in ["minimum", "maximum"]:
-                    col.append(f"{tbl[r][p][0]:.1f}%  at t={tbl[r][p][1]:.1f}")
-                elif p in ["initial", "final"]:
-                    col.append(f"{tbl[r][p][0]:.1f}% at t={tbl[r][p][1]:.1f}")
-                else:
-                     col.append(f"{tbl[r][p][0]:.1f}%")
-            row.append(col)
-
-        print(tabulate(row, headers=pattern, showindex=references, tablefmt="simple")+"\n")
-        print(rf"Errors are determined in the time interval [{min(bin_terr)},{max(bin_terr)}].")
-        return
 
    
 # continue from here next time
@@ -458,7 +315,7 @@ class SpecSlice(dict):
 
     def integrate_slice(self, n : int=0, integrator="simpson", modethr : int=100,
                          epsabs : float=1e-20, epsrel : float=1e-4, interpolator=PchipInterpolator
-                         )-> Tuple[np.ndarray, np.ndarray]:
+                         )-> tuple[np.ndarray, np.ndarray]:
         x = (n+4)*np.log(self["k"]/self["cut"])
 
         helicities = ["p", "m"]
@@ -512,7 +369,8 @@ class SpecSlice(dict):
             val, err = quad(f, x[msk][0], 0., epsabs=epsabs, epsrel=epsrel)
             return np.array([val, err])
         else:
-            return np.nan*np.ones((2))
+            return np.nan*np.ones(2)
+
 
 class BaseModeSolver:    
     _ode_dict : dict = {"a": "a", "H":"H", "xi":"xi"}
@@ -750,7 +608,7 @@ class BaseModeSolver:
     
 
     def _evolve_from_bd(self, k : float, tstart : float,
-                    atol : float|None=None, rtol : float=1e-5) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+                    atol : float|None=None, rtol : float=1e-5) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         Evolve a mode with momentum $k$ starting from Bunch-Davies initial conditions.
 
@@ -887,7 +745,7 @@ class BaseModeSolver:
             logks = np.sort(np.concatenate([logks, newvals]))
         return np.exp(logks)
     
-    def _find_tinit_bd(self, init : np.ndarray, mode : str="k") -> Tuple[np.ndarray, np.ndarray]:
+    def _find_tinit_bd(self, init : np.ndarray, mode : str="k") -> tuple[np.ndarray, np.ndarray]:
         """
         Determines the pair of $k$ and $t$ satisfying $k = 10^(5/2)k_h(t)$.
 

@@ -1,8 +1,10 @@
 import numpy as np
 import inspect
-from ._docs import generate_docs, docs_gef
-from .bgtypes import BGSystem, Val, Func
-from .models import load_model, pai
+from geff._docs import generate_docs, docs_gef
+from geff.bgtypes import BGSystem, Val, Func
+from geff.models import load_model, pai
+from geff.mbm import GaugeSpec
+from geff.error import GEFError
 
 from numbers import Number
 from typing import Callable
@@ -34,7 +36,7 @@ class BaseGEF:
         """
 
         for val in self._input_signature:
-            if val.name not in kwargs.keys():
+            if val.name not in kwargs:
                 raise KeyError(f"Missing input '{val.name}'")
             else:
                 key = val.name
@@ -81,7 +83,6 @@ class BaseGEF:
         for i in cls._input_signature:
             print(f" * {i.get_description()}")
         print()
-        return
     
     @classmethod
     def print_ingredients(cls):
@@ -95,10 +96,9 @@ class BaseGEF:
                 for i in item:
                     print(f" * {i.get_description()}")
         print()
-        return
     
     def run(self, ntr:int=150, tend:float=120, nmodes:int=500, mbm_attempts:int=5,  resume_mbm:bool=True,
-              err_tol:float=0.1, err_thr:float=0.025, binning:int=5, integrator:str="simpson", print_stats:bool=True, **solver_kwargs):
+              err_tol:float=0.025, err_thr:float=0.1, binning:int=5, integrator:str="simpson", print_stats:bool=True, **solver_kwargs):
         """
         Solve the ODE's of the GEF using `GEFSolver`. Cross check the solution using `ModeSolver`.
 
@@ -186,15 +186,14 @@ class BaseGEF:
                     spec = MbM.compute_spectrum(nmodes, rtol=rtol)
                 print("Performing mode-by-mode comparison with GEF results.")
 
-                agreement, reinit_spec, indx_err = self.mbm_crosscheck(spec, vals, err_tol= err_tol, err_thr=err_thr, binning=binning,
+                agreement, reinit_spec, error = self.mbm_crosscheck(spec, vals, err_tol= err_tol, err_thr=err_thr, binning=binning,
                                                              **integrator_kwargs)
                 
-                if agreement and not(indx_err):
+                if agreement and error.processed.threshold_reached:
                     print("The mode-by-mode comparison indicates a convergent GEF run.\n")
                     done=True
-                elif indx_err:
-                    print("Mode-by-mode comparison" + "\033[1m" + " failed" + "\033[0m. Returning GEF results and mode-by-mode data.")
-                    print("Check the above output for more details.")
+                elif not error.processed.threshold_reached:
+                    print("Mode-by-mode comparison" + "\033[1m" + " failed" + "\033[0m. Returning results for further inspection, proceed with caution.")
                     done=True
                 else:
                     t_reinit = reinit_spec["t"]
@@ -205,20 +204,19 @@ class BaseGEF:
                 done=True
         
         if done:
+            sol.error = error
             if print_stats:
                 self._print_summary(sol)
-            if sol.success:
-                vals.units = True
-                return vals, spec, sol
-            else:
-                print("The run terminated on with an error, check output for details.")
+            vals.units = True
+            return vals, spec, sol
+
         else:
             raise RuntimeError(f"GEF did not complete after {attempt} attempts.")
     
     @staticmethod
     def _print_summary(sol):
         print("GEF run completed with the following statistics")
-        for attr in sol.keys():
+        for attr in sol:
             if attr not in ["y", "t", "y_events", "t_events", "sol", "events"]:
                 print(rf" - {attr} : {getattr(sol, attr)}")
         events = sol.events
@@ -233,7 +231,6 @@ class BaseGEF:
                     else:
                         tstr = f"{time[0]:.1f}"
                     print(f"  - {event} at t={tstr}")
-        return
         
     @staticmethod
     def _update_sol(sol_old, sol_new):
@@ -261,7 +258,7 @@ class BaseGEF:
                 setattr(sol, attr, getattr(sol_new, attr))
             return sol
         
-    def mbm_crosscheck(self, spec, vals:BGSystem, err_tol:float, err_thr:float, binning:int, **integrator_kwargs):
+    def mbm_crosscheck(self, spec:GaugeSpec, vals:BGSystem, err_tol:float, err_thr:float, binning:int, **integrator_kwargs):
         """
         Estimate the error of a GEF solution using `.mbm.GaugeSpec.estimate_GEF_error`.
 
@@ -294,30 +291,29 @@ class BaseGEF:
             ref = [a.name for a in GF.zeros]
             cut = GF.cutoff.name
 
-            errs, terr, og_errs, indx_err = spec.estimate_GEF_error(vals, references=ref, cutoff=cut,
-                                                     err_thr=err_thr, binning=binning, **integrator_kwargs)
-            if indx_err:
-                return False, {}, True
+            error = GEFError(vals, spec, ref, cut, binning, err_thr, **integrator_kwargs)
+
+            error.print_summary()
 
             reinit_inds = []
-            
-            for err in errs:
-                rmserr = np.sqrt(np.sum(err**2)/len(err))
-                if max(err[-1], rmserr) > err_tol:
-                    agreement=False
-                    #find where the error is above 5%, take the earliest occurrence, reduce by 1
-                    err_ind = np.where(err > err_thr)[0][0]-1             
+
+            for name, err in error.processed.items():
+                if max(error.processed.final[name], error.processed.rms[name]) > err_tol:
+                    agreement = False
+
+                    #identify earliest error that exceeds threshold
+                    exceed = np.flatnonzero(err > err_thr)
+                    err_ind = max(0, exceed[0] - 1) if len(exceed) else 0
                 else:
-                    err_ind = len(terr)-1
-                reinit_inds.append( err_ind )
+                    err_ind = len(err) - 1
 
-            t0 = terr[min(reinit_inds)]
-
-            ind = np.searchsorted(spec["t"],t0, "left")
+                reinit_inds.append(err_ind)
+                
+            ind = error.processed.starts[min(reinit_inds)]
 
             reinit_slice = spec.tslice(ind)
 
-        return agreement, reinit_slice, False
+        return agreement, reinit_slice, error
 
     def load_GEFdata(self, path : str):
         """
@@ -388,6 +384,5 @@ class ModelError(Exception):
     """
     Exception for errors when compiling a GEF model.
     """
-    pass
 
 generate_docs(docs_gef.DOCS)
