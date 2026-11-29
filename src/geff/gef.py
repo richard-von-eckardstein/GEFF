@@ -98,7 +98,7 @@ class BaseGEF:
         print()
     
     def run(self, ntr:int=150, tend:float=120, nmodes:int=500, mbm_attempts:int=5,  resume_mbm:bool=True,
-              err_tol:float=0.025, err_thr:float=0.1, binning:int=5, integrator:str="simpson", print_stats:bool=True, **solver_kwargs):
+              err_tol:float=0.1, err_thr:float=0.025, binning:int=5, integrator:str="simpson", print_stats:bool=True, **solver_kwargs):
         """
         Solve the ODE's of the GEF using `GEFSolver`. Cross check the solution using `ModeSolver`.
 
