@@ -332,7 +332,7 @@ class SpecSlice(dict):
             if integrator=="simpson":
                 msk = np.where(x < 0)[0]
                 if len(msk) < modethr: #cannot trust simpsons integration for too few modes.
-                    return res
+                        return np.full((3, 2), np.nan)
                 x = x[msk]
                 res[i,0] = (self._simpson_integrate( integs[i,0,msk] ,x) 
                                          + (-1)**n*self._simpson_integrate(integs[i,1,msk], x) )

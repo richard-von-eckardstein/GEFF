@@ -178,6 +178,7 @@ class BaseGEF:
                 print("Using last successful GEF solution to compute gauge-field mode functions.")
                 MbM = self.ModeSolver(vals)
 
+                # Add rtol method to MbM, store rtol as class attribute
                 rtol = solver.settings["rtol"]
 
                 if resume_mbm and attempt > 1:
@@ -202,6 +203,7 @@ class BaseGEF:
                     solver.set_initial_conditions_to_MbM(sol, reinit_spec)
             else:
                 done=True
+                error = None
         
         if done:
             sol.error = error
@@ -294,6 +296,16 @@ class BaseGEF:
             error = GEFError(vals, spec, ref, cut, binning, err_thr, **integrator_kwargs)
 
             error.print_summary()
+
+            processed = error.processed
+
+            # report failed mbm-crosscheck if the error always stayed above err_tol
+            if not processed.threshold_reached:
+                return False, None, error
+
+            # report failed mbm-crosscheck if a NaN error appears in the processed error bins.
+            if not all(np.isfinite(err).all() for err in processed.values()):
+                return False, None, error
 
             reinit_inds = []
 

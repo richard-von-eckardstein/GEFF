@@ -38,9 +38,7 @@ class GEFError:
         FMbM = spec.integrate(bg, n=0, cutoff=cutoff, **integrator_kwargs)
         Fref = self._get_reference_values(bg, spec, cutoff)
 
-        errors = np.minimum(1e3, np.abs(1 - (FMbM[:, :, 0] + 1e-20) / (Fref + 1e-20)))
-
-        errors = np.where(np.isnan(errors), 10.0, errors)
+        errors = np.minimum( 1e3, np.abs(FMbM[:, :, 0] - Fref) / np.maximum(np.abs(Fref), 1e-20))
 
         return dict(zip(self.references, errors.T))
 
