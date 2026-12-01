@@ -535,26 +535,43 @@ class BaseModeSolver:
         startspec = spec.tslice(indstart)
         tstart = startspec["t"]
 
-        #keep mode-evolution from old spectrum for modes with k < 10*kh(tstart)
-        old = np.where(spec["k"] < 10*self._khf(tstart))
-        new = np.where(spec["k"] >= 10*self._khf(tstart))
+        # Determine which modes to retain and which to renew.
+        k_start = 10 * self._khf(tstart)
+        k_end = 10 * self._khf(tend)
 
-        #Remove modes which need to be renewed from old spectrum:
+        ks = spec["k"]
+
+        old = np.flatnonzero(ks < k_start)
+        new = np.flatnonzero(ks >= k_start)
+
+        if len(old) == 0:
+            return self.compute_spectrum(len(ks), **SolverKwargs)
+
+
+        # Estimate logarithmic momentum density.
+        kref = ks[new] if len(new) >= 2 else ks
+
+        rho_k = (len(kref) - 1) / np.log(kref[-1] / kref[0])
+
+        # Estimate the required number of new modes.
+        dlogk = np.log(k_end / k_start)
+
+        n_newmodes = (1 + int(np.ceil(rho_k * dlogk)) if dlogk > 0 else 0)
+
+
+        # Remove discarded momenta.
         spec.remove_momenta(new)
 
-        #add new modes, adjusting for longer time-span:
-        #rethink this! It seems like overkill
-        n_newmodes = int(len(new)*max((teval[-1] - teval[0])/(max(spec["t"]) - tstart), 1))
-
         #Update evolution of modes in spec:
-        kold, tvac = self._find_tinit_bd(spec["k"][old], mode="k")
+        kold, tvac = self._find_tinit_bd(spec["k"], mode="k")
 
         updatespec={"t":teval, "N":Neval, "k":kold}
 
         modes = []
         for i, k in enumerate(kold):
             if tvac[i] > teval[0]:
-                modes.append( self._evolve_from_bd(k, tvac[i], **SolverKwargs) )
+                mode = self._evolve_from_bd(k, tvac[i], **SolverKwargs)
+                modes.append(np.asarray(mode)[:, -len(teval):])
             else:
                 yini = np.array(
                             [startspec["Ap"][i].real, startspec["dAp"][i].real,
@@ -572,7 +589,7 @@ class BaseModeSolver:
         spec.merge_spectra(GaugeSpec(updatespec))
 
         if n_newmodes > 0:
-            newspec = self.compute_spectrum(n_newmodes, t_interval=(tstart, tend))
+            newspec = self.compute_spectrum(n_newmodes, t_interval=(tstart, tend), **SolverKwargs)
             #Add new modes
             spec.add_momenta(newspec)
         
@@ -731,19 +748,24 @@ class BaseModeSolver:
         """
 
         #create an array of values log(10*kh(t))
-        logks = np.round( np.log(10*self._khf(np.linspace(t_interval[0], t_interval[1], nvals))), 3)
+        logks = np.logks = np.log(10 * self._khf(np.linspace(*t_interval, nvals)))
+
         #filter out all values that are repeating (kh is not strictly monotonous)
-        logks = np.unique((logks))
+        logks = np.unique(np.round(logks, 3))
+
+        if len(logks) == 1:
+            return np.exp(logks)
 
         #fill up the array of ks values with additional elements between gaps, favouring larger k
         while len(logks) < nvals:
-            num_newk = nvals - len(logks)
-            if num_newk >= len(logks):
-                newvals = (logks[1:] + logks[:-1])/2
-            else:
-                newvals = (logks[-num_newk:] + logks[-num_newk-1:-1])/2
-            logks = np.sort(np.concatenate([logks, newvals]))
-        return np.exp(logks)
+            nmissing = nvals - len(logks)
+
+            # Bisect gaps, prioritizing larger momenta.
+            midpoints = (logks[1:] + logks[:-1]) / 2
+            logks = np.sort(np.concatenate([logks, midpoints[-nmissing:]]))
+
+            return np.exp(logks)
+
     
     def _find_tinit_bd(self, init : np.ndarray, mode : str="k") -> tuple[np.ndarray, np.ndarray]:
         """
