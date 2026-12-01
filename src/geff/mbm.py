@@ -764,7 +764,7 @@ class BaseModeSolver:
             midpoints = (logks[1:] + logks[:-1]) / 2
             logks = np.sort(np.concatenate([logks, midpoints[-nmissing:]]))
 
-            return np.exp(logks)
+        return np.exp(logks)
 
     
     def _find_tinit_bd(self, init : np.ndarray, mode : str="k") -> tuple[np.ndarray, np.ndarray]:
