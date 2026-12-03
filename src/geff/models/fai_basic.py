@@ -43,40 +43,13 @@ The model tracks the following events:
 
 import numpy as np
 
+import geff.utility.eom as eom
+import geff.utility.quantities as q
 from geff._docs import docs_models, generate_docs
-from geff.bgtypes import (
-    GF,
-    B,
-    E,
-    G,
-    H,
-    N,
-    V,
-    a,
-    beta,
-    ddphi,
-    define_var,
-    dphi,
-    dV,
-    kh,
-    phi,
-    t,
-    xi,
-)
+from geff.bgtypes import define_var
 from geff.mbm import ModeSolver
 from geff.solver import ErrorEvent, GEFSolver, TerminalEvent
 from geff.utility.boundary import boundary_fai
-from geff.utility.eom import (
-    check_accelerated_expansion,
-    conductivities_collinear,
-    conductivities_mixed,
-    ddelta,
-    dlnkh_schwinger,
-    drho_chi,
-    friedmann,
-    gauge_field_ode_schwinger,
-    klein_gordon,
-)
 from geff.utility.general import heaviside
 from geff.utility.mode import damped_bd, mode_equation_SE_no_scale
 
@@ -96,15 +69,15 @@ Determines if conductivities are computed assuming collinear E&M fields
 # parse settings
 def define_conductivity():
     if settings["picture"] == "mixed":
-        conductivity = conductivities_mixed
+        conductivity = eom.conductivities_mixed
     elif settings["picture"] == "electric":
 
         def conductivity(a, H, E, B, G, omega):
-            return conductivities_collinear(a, H, E, B, G, -1, omega)
+            return eom.conductivities_collinear(a, H, E, B, G, -1, omega)
     elif settings["picture"] == "magnetic":
 
         def conductivity(a, H, E, B, G, omega):
-            return conductivities_collinear(a, H, E, B, G, 1, omega)
+            return eom.conductivities_collinear(a, H, E, B, G, 1, omega)
     else:
         raise KeyError(
             f"{settings['picture']} is an unknown choice for the setting 'picture'"
@@ -127,16 +100,16 @@ rhoChi = define_var("rhoChi", 4, 0, "fermion energy density")
 
 # Assign quantities to a dictionary, classifying them by their role:
 quantities = {
-    "time": [t],
-    "dynamical": [N, phi, dphi, kh, delta, rhoChi],
-    "static": [a, H, xi, E, B, G, ddphi, sigmaE, sigmaB, xieff, s],
-    "constant": [beta],
-    "function": [V, dV],
-    "gauge": [GF],
+    "time": [q.t],
+    "dynamical": [q.N, q.phi, q.dphi, q.kh, delta, rhoChi],
+    "static": [q.a, q.H, q.xi, q.E, q.B, q.G, q.ddphi, sigmaE, sigmaB, xieff, s],
+    "constant": [q.beta],
+    "function": [q.V, q.dV],
+    "gauge": [q.GF],
 }
 
 # State which variables require input for initialisation
-model_input = [phi, dphi, rhoChi, beta, V, dV]
+model_input = [q.phi, q.dphi, rhoChi, q.beta, q.V, q.dV]
 
 
 # this functions is called upon initialisation of the GEF class
@@ -144,7 +117,7 @@ def define_units(phi, dphi, V, rhoChi):
     # compute Hubble rate at t0
     rhoK = 0.5 * dphi**2
     rhoV = V(phi)
-    H0 = friedmann([rhoK, rhoV, rhoChi])
+    H0 = eom.riedmann([rhoK, rhoV, rhoChi])
 
     omega = H0  # Characteristic frequency is the initial Hubble rate
     mu = 1.0  # Charatcterisic amplitude is the Planck mass
@@ -194,7 +167,7 @@ def update_values(t, y, sys, atol=1e-20, rtol=1e-6):
     sys.G.value = y[8] * np.exp(4 * (y[3] - y[0]))
 
     # Hubble rate
-    sys.H.value = friedmann(
+    sys.H.value = eom.friedmann(
         [
             0.5 * sys.dphi**2,
             sys.V(sys.phi),
@@ -218,7 +191,7 @@ def update_values(t, y, sys, atol=1e-20, rtol=1e-6):
     sys.xieff.value = sys.xi + sys.sigmaB / (2 * sys.H)
 
     # acceleration for convenience
-    sys.ddphi.value = klein_gordon(
+    sys.ddphi.value = eom.klein_gordon(
         sys.dphi, sys.dV(sys.phi), sys.H, -sys.G * sys.beta * sys.omega**2
     )
 
@@ -232,7 +205,7 @@ def compute_timestep(t, y, sys, atol=1e-20, rtol=1e-6):
     dydt[2] = sys.ddphi.value
 
     # achieving dlnkhdt is monotonous requires some care
-    dlnkhdt = dlnkh_schwinger(
+    dlnkhdt = eom.dlnkh_schwinger(
         sys.kh, sys.dphi, sys.ddphi, sys.beta, 0.0, sys.xieff, sys.s, sys.a, sys.H
     )
     xieff = sys.xieff.value
@@ -244,14 +217,14 @@ def compute_timestep(t, y, sys, atol=1e-20, rtol=1e-6):
     dydt[3] = dlnkhdt
 
     # the other derivatives are straight forwards
-    dydt[4] = ddelta(sys.delta, sys.sigmaE)
-    dydt[5] = drho_chi(sys.rhoChi, sys.E, sys.G, sys.sigmaE, sys.sigmaB, sys.H)
+    dydt[4] = eom.ddelta(sys.delta, sys.sigmaE)
+    dydt[5] = eom.drho_chi(sys.rhoChi, sys.E, sys.G, sys.sigmaE, sys.sigmaB, sys.H)
 
     # compute boundary terms and then the gauge-field bilinear ODEs
     Fcol = y[6:].shape[0] // 3
     F = y[6:].reshape(Fcol, 3)
     W = boundary_fai(sys.xieff.value, sys.s.value)
-    dFdt = gauge_field_ode_schwinger(
+    dFdt = eom.gauge_field_ode_schwinger(
         F, sys.a, sys.kh, 2 * sys.H * sys.xieff, sys.sigmaE, sys.delta, W, dlnkhdt
     )
     # reshape to fit dydt
@@ -275,7 +248,7 @@ def condition_EndOfInflation(t, y, sys):
     pF = 1 / 3 * rhoF
 
     return (
-        check_accelerated_expansion([rhoV, rhoK, rhoEM, rhoF], [pV, pK, pEM, pF])
+        eom.check_accelerated_expansion([rhoV, rhoK, rhoEM, rhoF], [pV, pK, pEM, pF])
         / (sys.H) ** 2
     )
 
@@ -320,9 +293,9 @@ solver = GEFSolver(
 # define mode-by-mode solver
 MbM = ModeSolver(
     mode_equation_SE_no_scale,
-    {"a": a, "xieff": xieff, "H": H, "sigmaE": sigmaE},
+    {"a": q.a, "xieff": xieff, "H": q.H, "sigmaE": sigmaE},
     damped_bd,
-    {"a": a, "sigmaE": sigmaE, "delta": delta},
+    {"a": q.a, "sigmaE": sigmaE, "delta": delta},
     default_atol=1e-5,
 )
 """The mode solver used by the GEF model."""

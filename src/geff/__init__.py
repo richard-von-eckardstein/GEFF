@@ -368,7 +368,7 @@ All these variables need to be defined in our model file. This is done as follow
 from geff.bgtypes import define_const
 
 # We make use of the fact that a lot of these variables are predefined:
-from geff.bgtypes import t, N, a, E, B, G, kh, GF
+from geff.utility.quantities import t, N, a, E, B, G, kh, GF
 
 # We also need to define some new objects:
 H = define_const("H", qu_omega=1, qu_mu=0)  # Hubble rate (scales like inverse time)

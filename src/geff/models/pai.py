@@ -37,35 +37,12 @@ The model tracks the following events:
 
 import numpy as np
 
+import geff.utility.eom as eom
+import geff.utility.quantities as q
 from geff._docs import docs_models, generate_docs
-from geff.bgtypes import (
-    GF,
-    B,
-    E,
-    G,
-    H,
-    N,
-    V,
-    a,
-    beta,
-    ddphi,
-    dphi,
-    dV,
-    kh,
-    phi,
-    t,
-    xi,
-)
 from geff.mbm import ModeSolver
 from geff.solver import ErrorEvent, GEFSolver, TerminalEvent
 from geff.utility.boundary import boundary_pai
-from geff.utility.eom import (
-    check_accelerated_expansion,
-    dlnkh,
-    friedmann,
-    gauge_field_ode,
-    klein_gordon,
-)
 from geff.utility.general import heaviside
 from geff.utility.mode import bd_classic, mode_equation_classic
 
@@ -74,31 +51,31 @@ name: str = "PAI"
 
 
 quantities: dict = {
-    "time": [t],  # time coordinate according to which EoMs are expressed
+    "time": [q.t],  # time coordinate according to which EoMs are expressed
     "dynamical": [
-        N,
-        phi,
-        dphi,
-        kh,
+        q.N,
+        q.phi,
+        q.dphi,
+        q.kh,
     ],  # variables which evolve in time according to an EoM
     "static": [
-        a,
-        H,
-        ddphi,
-        xi,
-        E,
-        B,
-        G,
+        q.a,
+        q.H,
+        q.ddphi,
+        q.xi,
+        q.E,
+        q.B,
+        q.G,
     ],  # variables which are derived from dynamical variables
-    "constant": [beta],  # constant quantities in the model
-    "function": [V, dV],  # functions of variables such as scalar potentials
+    "constant": [q.beta],  # constant quantities in the model
+    "function": [q.V, q.dV],  # functions of variables such as scalar potentials
     "gauge": [
-        GF
+        q.GF
     ],  # Gauge fields whose dynamics is given in terms of bilinear towers of expectation values
 }
 
 # State which variables require input for initialisation
-model_input = [beta, phi, dphi, V, dV]
+model_input = [q.beta, q.phi, q.dphi, q.V, q.dV]
 
 
 # this functions is called upon initialisation of the GEF class
@@ -106,7 +83,7 @@ def define_units(phi, dphi, V):
     # compute Hubble rate at t0
     rhoK = 0.5 * dphi**2
     rhoV = V(phi)
-    H0 = friedmann([rhoK, rhoV])
+    H0 = eom.friedmann([rhoK, rhoV])
 
     omega = H0  # Characteristic frequency is the initial Hubble rate in Planck units
     mu = 1.0  # Charatcterisic amplitude is the Planck mass (in Planck units)
@@ -150,13 +127,13 @@ def update_values(t, y, sys):
 
     # Hubble rate
     rhos = [0.5 * sys.dphi**2, sys.V(sys.phi), (sys.E + sys.B) * sys.omega**2 / 2]
-    sys.H.value = friedmann(rhos)
+    sys.H.value = eom.friedmann(rhos)
 
     # boundary term parameter
     sys.xi.value = sys.beta * (sys.dphi / (2 * sys.H))
 
     # acceleration for convenience
-    sys.ddphi.value = klein_gordon(
+    sys.ddphi.value = eom.klein_gordon(
         sys.dphi, sys.dV(sys.phi), sys.H, -sys.G * sys.beta * sys.omega**2
     )
 
@@ -172,7 +149,9 @@ def compute_timestep(t, y, sys):
     dydt[2] = sys.ddphi.value
 
     # achieving dlnkhdt is monotonous requires some care
-    dlnkhdt = dlnkh(sys.kh, sys.dphi, sys.ddphi, sys.beta, 0.0, sys.xi, sys.a, sys.H)
+    dlnkhdt = eom.dlnkh(
+        sys.kh, sys.dphi, sys.ddphi, sys.beta, 0.0, sys.xi, sys.a, sys.H
+    )
 
     logfc = y[0] + np.log(2 * abs(sys.xi) * dydt[0])
     dlnkhdt *= heaviside(dlnkhdt, 0) * heaviside(logfc, y[3] * (1 - 1e-5))
@@ -182,7 +161,7 @@ def compute_timestep(t, y, sys):
     Fcol = y[4:].shape[0] // 3
     F = y[4:].reshape(Fcol, 3)
     W = boundary_pai(sys.xi.value)
-    dFdt = gauge_field_ode(F, sys.a, sys.kh, 2 * sys.H * sys.xi, W, dlnkhdt, L=20)
+    dFdt = eom.gauge_field_ode(F, sys.a, sys.kh, 2 * sys.H * sys.xi, W, dlnkhdt, L=20)
 
     # reshape to fit dydt
     dydt[4:] = dFdt.reshape(Fcol * 3)
@@ -203,7 +182,8 @@ def condition_EndOfInflation(t, y, sys):
     pEM = 1 / 3 * rhoEM
 
     return (
-        check_accelerated_expansion([rhoV, rhoK, rhoEM], [pV, pK, pEM]) / (sys.H) ** 2
+        eom.check_accelerated_expansion([rhoV, rhoK, rhoEM], [pV, pK, pEM])
+        / (sys.H) ** 2
     )
 
 
@@ -244,7 +224,9 @@ solver = GEFSolver(
 """The solver used by the GEF model."""
 
 # define mode-by-mode solver
-MbM = ModeSolver(mode_equation_classic, {"a": a, "xi": xi, "H": H}, bd_classic, {})
+MbM = ModeSolver(
+    mode_equation_classic, {"a": q.a, "xi": q.xi, "H": q.H}, bd_classic, {}
+)
 """The mode solver used by the GEF model."""
 
 
