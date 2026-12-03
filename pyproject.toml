@@ -1,3 +1,7 @@
+# =============================================================================
+# Build system and project metadata
+# =============================================================================
+
 [build-system]
 requires = ["setuptools>=62.0"]
 build-backend = "setuptools.build_meta"
@@ -9,35 +13,39 @@ description = "The GEFF allows simulating gauge-field production during inflatio
 readme = "README.md"
 
 authors = [
-  { name = "Richard von Eckardstein", email = "richard.voneckardstein@uni-muenster.de" }
+    { name = "Richard von Eckardstein", email = "richard.voneckardstein@uni-muenster.de" },
 ]
 
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 
 dependencies = [
-  "scipy>=1.15.0",
-  "numpy>=2.2.6",
-  "pandas>=2.3.0",
-  "tabulate",
-  "mpmath>=1.3",
-  "natpy"
+    "scipy>=1.15.0",
+    "numpy>=2.2.6",
+    "pandas>=2.3.0",
+    "tabulate",
+    "mpmath>=1.3",
+    "natpy",
 ]
 
 keywords = ["geff", "inflation", "cosmology"]
 
 classifiers = [
-  "Development Status :: 4 - Beta",
-  "Intended Audience :: Science/Research",
-  "Natural Language :: English",
-  "Programming Language :: Python :: 3",
-  "Topic :: Scientific/Engineering :: Physics"
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Natural Language :: English",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Physics",
 ]
 
 [project.urls]
 Homepage = "https://richard-von-eckardstein.github.io/GEFF/geff.html"
 Repository = "https://github.com/richard-von-eckardstein/GEFF"
 Changelog = "https://github.com/richard-von-eckardstein/GEFF/blob/main/CHANGELOG.md"
+
+# =============================================================================
+# Package discovery and data
+# =============================================================================
 
 [tool.setuptools]
 include-package-data = true
@@ -48,50 +56,70 @@ where = ["src"]
 [tool.setuptools.package-data]
 my_package = ["*.dat"]
 
+# =============================================================================
+# Ruff: general settings
+# =============================================================================
+
 [tool.ruff]
+target-version = "py310"
 line-length = 88
 fix = true
 unsafe-fixes = false
 
+# -----------------------------------------------------------------------------
+# Linting rules
+# -----------------------------------------------------------------------------
+
 [tool.ruff.lint]
 select = [
-    "E",      # PEP 8 errors
-    "W",      # PEP 8 warnings
-    "F",      # Pyflakes
-    "I",      # Import sorting
-    "N",      # Naming conventions
-    "UP",     # Modern Python syntax
-    "B",      # Common bugs
-    "SIM",    # Code simplification
-    "C4",     # Comprehensions
-    "NPY",    # NumPy-specific rules
-    "PD",     # Pandas-specific rules
-    "RUF",    # Ruff-specific rules
-    "PERF",   # Performance
+    # Python style and correctness
+    "E",       # PEP 8 errors
+    "W",       # PEP 8 warnings
+    "F",       # Pyflakes
+    "I",       # Import sorting
+    "N",       # Naming conventions
+    "B",       # Common bugs
+    "UP",      # Modern Python syntax
+
+    # Code quality and performance
+    "SIM",     # Code simplification
+    "C4",      # Comprehensions
+    "RUF",     # Ruff-specific rules
+    "PERF",    # Performance
+
+    # Scientific Python
+    "NPY",     # NumPy-specific rules
+    "PD",      # pandas-specific rules
 ]
 
-
 ignore = [
-    "E501",   # Line length, handled where possible by the formatter
-    "N803",  # Allow scientific notation in arguments
-    "N806",  # Allow scientific notation in local variables
+    "E501",    # Line length: handled where possible by the formatter
+    "N803",    # Allow scientific notation in arguments
+    "N806",    # Allow scientific notation in local variables
 ]
 
 fixable = ["ALL"]
 
-[tool.ruff.lint.isort]
-known-first-party = ["geff"]
+# -----------------------------------------------------------------------------
+# File-specific exceptions
+# -----------------------------------------------------------------------------
+
+[tool.ruff.lint.per-file-ignores]
+"*.ipynb" = [
+    "E402",    # Imports not at the top of a cell
+    "F401",    # Unused imports
+    "F841",    # Unused local variables
+    "N",       # Naming conventions
+    "D",       # Docstring conventions
+]
+
+# -----------------------------------------------------------------------------
+# Formatting
+# -----------------------------------------------------------------------------
 
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
 skip-magic-trailing-comma = false
 line-ending = "auto"
-
-[tool.ruff.lint.per-file-ignores]
-"*.ipynb" = [
-    "E402",   # Imports not at the top of a cell
-    "F401",   # Unused imports
-    "F841",   # Unused local variables
-    "N",      # Naming conventions
-]
+docstring-code-format = true
