@@ -463,8 +463,8 @@ class BaseModeSolver:
         kh = getattr(sys, self.cutoff)
         self._khf = CubicSpline(self._t, kh)
 
-        self._kwargs_ode = {kwarg: None for kwarg in self._ode_dict.values()}
-        self._kwargs_bd = {kwarg: None for kwarg in self._bd_dict.values()}
+        self._kwargs_ode = dict.fromkeys(self._ode_dict.values())
+        self._kwargs_bd = dict.fromkeys(self._bd_dict.values())
 
         # import the values for the mode equation and interpolate
         for key in self.necessary_keys:

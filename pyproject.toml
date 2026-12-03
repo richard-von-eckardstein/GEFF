@@ -47,3 +47,40 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 my_package = ["*.dat"]
+
+[tool.ruff]
+line-length = 88
+fix = true
+unsafe-fixes = false
+
+[tool.ruff.lint]
+select = [
+    "E",      # PEP 8 errors
+    "W",      # PEP 8 warnings
+    "F",      # Pyflakes
+    "I",      # Import sorting
+    "N",      # Naming conventions
+    "UP",     # Modern Python syntax
+    "B",      # Common bugs
+    "SIM",    # Code simplification
+    "C4",     # Comprehensions
+    "NPY",    # NumPy-specific rules
+    "PD",     # Pandas-specific rules
+    "RUF",    # Ruff-specific rules
+    "PERF",   # Performance
+]
+
+ignore = [
+    "E501",   # Line length, handled where possible by the formatter
+]
+
+fixable = ["ALL"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["geff"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
