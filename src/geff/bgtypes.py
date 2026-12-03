@@ -29,17 +29,21 @@ class BGSystem:
 
     @property
     def omega(self) -> float:
-        """A frequency scale (typically the Hubble rate at some reference time)"""
+        """A frequency scale (typically the Hubble rate at some reference time)."""
         return self._omega
 
     @property
     def mu(self) -> float:
-        """An energy scale (typically the Planck mass)"""
+        """An energy scale (typically the Planck mass)."""
         return self._mu
 
     @property
     def units(self) -> bool:
-        """Indicates the current units of the BGSystem. `True`:physical units, `False`:numerical units"""
+        """
+        Indicates the current units of the BGSystem.
+
+        `True`:physical units, `False`:numerical units
+        """
         return self._units
 
     @units.setter
@@ -64,12 +68,12 @@ class BGSystem:
             the original instance used as a template
         copy : Boolean
             `True` if `Quantity` instances are also copied
+
         Returns
         -------
         newinstance : BGSystem
             the new instance
         """
-
         newinstance = cls(sys.quantity_set(), sys.omega, sys.mu)
 
         if copy:
@@ -109,7 +113,6 @@ class BGSystem:
         set : set
             a set of objects.
         """
-
         return set(self.quantities.values())
 
     def quantity_names(self) -> list[str]:
@@ -121,7 +124,6 @@ class BGSystem:
         names : list of str
             the list of names.
         """
-
         return list(self.quantities.keys())
 
     def initialise(self, quantity: str) -> Callable:
@@ -156,7 +158,6 @@ class BGSystem:
             obj : NDArray or Callable
                 the NDArray / Callable with which the `Quantity` is to be instantiated.
             """
-
             q = self.quantities[quantity]
             setattr(self, quantity, q(obj, self))
 
@@ -171,7 +172,6 @@ class BGSystem:
         vals : list of Variable
             the list of `Variable` instances.
         """
-
         vals = []
         for var in vars(self):
             obj = getattr(self, var)
@@ -188,7 +188,6 @@ class BGSystem:
         names : list of str
             the list of names.
         """
-
         return [val.name for val in self.variable_list()]
 
     def constant_list(self) -> list["Constant"]:
@@ -200,7 +199,6 @@ class BGSystem:
         vals : list of Constant
             the list of `Constant` instances.
         """
-
         vals = []
         for var in vars(self):
             obj = getattr(self, var)
@@ -217,7 +215,6 @@ class BGSystem:
         names : list of str
             the list of names.
         """
-
         return [val.name for val in self.constant_list()]
 
     def function_list(self) -> list["Func"]:
@@ -229,7 +226,6 @@ class BGSystem:
         funcs : list of Func
             the list of `Func` instances.
         """
-
         funcs = []
         for var in vars(self):
             obj = getattr(self, var)
@@ -246,7 +242,6 @@ class BGSystem:
         names : list of str
             the list of names.
         """
-
         return [val.name for val in self.function_list()]
 
     def remove(self, name: str):
@@ -258,7 +253,6 @@ class BGSystem:
         name : str
             the name of the object
         """
-
         if hasattr(self, name):
             delattr(self, name)
 
@@ -277,7 +271,6 @@ class BGSystem:
         qu_mu : int
             the 'u_mu' parameter of the new object.
         """
-
         self.quantities[name] = define_var(name, qu_omega, qu_mu)
 
     def add_constant(self, name: str, qu_omega: int, qu_mu: int):
@@ -293,7 +286,6 @@ class BGSystem:
         qu_mu : int
             the 'u_mu' parameter of the new object.
         """
-
         self.quantities[name] = define_const(name, qu_omega, qu_mu)
 
     def add_function(self, name: str, args: list["Val"], qu_omega: int, qu_mu: int):
@@ -311,7 +303,6 @@ class BGSystem:
         qu_mu : int
             the 'u_mu' parameter of the new object.
         """
-
         self.quantities[name] = define_func(name, args, qu_omega, qu_mu)
 
     def save_variables(self, path: str):
@@ -331,7 +322,6 @@ class BGSystem:
         ValueError
             if the GEF object has no data to store.
         """
-
         storeables = self.variable_names()
         # Check that all dynamic and derived quantities are initialised in this GEF instance
         if len(storeables) == 0:
@@ -384,7 +374,9 @@ class BGSystem:
 
         # Dictionary for easy access using keys
 
-        data = dict(zip(input_df.columns[1:], input_df.to_numpy()[:, 1:].T, strict=True))
+        data = dict(
+            zip(input_df.columns[1:], input_df.to_numpy()[:, 1:].T, strict=True)
+        )
 
         # Before starting to load, check that the file is compatible with the GEF setup.
         names = self.quantity_names()
@@ -421,7 +413,7 @@ class Quantity:
 
     def __init__(self, sys: BGSystem):
         """
-        Create a new Quantity as part of a BGSystem
+        Create a new Quantity as part of a BGSystem.
 
         The units of the new object match those of the BGSystem
 
@@ -430,7 +422,6 @@ class Quantity:
         sys : BGSystem
             the BGSystem to which the object belongs
         """
-
         self._units = sys.units
         self._conversion = sys.omega**self.u_omega * sys.mu**self.u_mu
 
@@ -440,7 +431,6 @@ class Quantity:
 
     def __str__(self) -> str:
         """The class instance as a string including its name and current units."""
-
         if not (self._units):
             return f"{self.name} (numerical)"
         elif self._units:
@@ -448,7 +438,11 @@ class Quantity:
 
     @property
     def units(self) -> bool:
-        """Indicates the current units of the Quantity. `True`:physical units, `False`:numerical units"""
+        """
+        Indicates the current units of the Quantity.
+
+        `True`:physical units, `False`:numerical units
+        """
         return self._units
 
     @units.setter
@@ -494,7 +488,6 @@ class Val(Quantity):
         str
             the string representation.
         """
-
         if not (self._units):
             return f"{self.name} (numerical): {self.value}"
         elif self._units:
@@ -590,7 +583,7 @@ class Func(Quantity):
 
     def __init__(self, func: Callable, sys: BGSystem):
         """
-        Create a new instance using a `Callable` and a BGSystem
+        Create a new instance using a `Callable` and a BGSystem.
 
         Parameters
         ----------
@@ -641,13 +634,10 @@ class Func(Quantity):
         arg_conversions : list of float
             a list of conversion factors
         """
-
         return self._arg_conversions
 
     def __call__(self, *args):
-        """
-        Define the call method of the class as outlined in its documentation.
-        """
+        """Define the call method of the class as outlined in its documentation."""
 
         def float_handler(x, i):
             return x * self._arg_conversions[i] ** (1 - self._units)
@@ -673,7 +663,7 @@ class Variable(Val):
 
     def __init__(self, value: np.ndarray, sys: BGSystem):
         """
-        Create a new instance using a numpy array and a BGSystem
+        Create a new instance using a numpy array and a BGSystem.
 
         Parameters
         ----------
@@ -699,7 +689,7 @@ class Variable(Val):
 
     @value.setter
     def value(self, newval):
-        """Overwrite the `value` attribute ensuring it is an array"""
+        """Overwrite the `value` attribute ensuring it is an array."""
         self._value = np.asarray(
             newval * self._conversion ** (-self._units), dtype=self.dtype
         )
@@ -708,7 +698,7 @@ class Variable(Val):
 class Constant(Val):
     def __init__(self, value, sys: BGSystem):
         """
-        Create a new instance using a float and a BGSystem
+        Create a new instance using a float and a BGSystem.
 
         Parameters
         ----------
@@ -773,7 +763,6 @@ def define_var(
     TypeError
         if the data type is not a subtype of `numpy.floating`
     """
-
     if not (np.issubdtype(qdtype, np.floating)):
         raise TypeError("BGVal's data-type must be a subtype of 'numpy.floating'.")
 
@@ -867,7 +856,6 @@ def define_func(
     TypeError
         if the data type is not a subtype of `numpy.floating`
     """
-
     if not (np.issubdtype(qdtype, np.floating)):
         raise TypeError("define_func's data-type must be a subtype of 'np.floating'.")
 

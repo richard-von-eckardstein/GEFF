@@ -1,6 +1,4 @@
-"""
-Some general purpose utility functions.
-"""
+"""Some general purpose utility functions."""
 
 from collections.abc import Callable
 

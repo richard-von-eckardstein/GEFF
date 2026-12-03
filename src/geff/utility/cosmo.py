@@ -1,6 +1,4 @@
-r"""
-This module defines constants and functions which are often times encountered in cosmology. These are primarily used in `GEFF.tools.gw`
-"""
+r"""Defines common cosmological constants and functions."""
 
 import os
 
@@ -32,9 +30,11 @@ h: float = 0.674
 H0: float = h * 100 * nat.convert(nat.km * nat.s ** (-1) * nat.Mpc ** (-1), nat.GeV)
 """The Hubble rate today (in GeV)."""
 
-gtab = pd.read_csv(
-    os.path.join(basepath, "../data/eff_dof.dat"), sep=" ", comment="#"
-).to_numpy().T
+gtab = (
+    pd.read_csv(os.path.join(basepath, "../data/eff_dof.dat"), sep=" ", comment="#")
+    .to_numpy()
+    .T
+)
 gdic = {"T": gtab[0, :], "f": gtab[1, :], "grho": gtab[2, :], "gs": gtab[3, :]}
 
 

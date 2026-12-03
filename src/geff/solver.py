@@ -21,7 +21,7 @@ class BaseGEFSolver:
     }
     """
     Classifies variables used by the solver according to:
-    * 'time': the name of the time parameter of the ODE's (should be "t") 
+    * 'time': the name of the time parameter of the ODE's (should be "t")
     * 'dynamical': variables evolved by the EoM (not 'gauge')
     * 'gauge': tower of gauge-field expectation values evolved by the EoM
     * 'static': variables computed from 'dynamical' and 'gauge'
@@ -41,7 +41,6 @@ class BaseGEFSolver:
         init_sys : BGSystem
             initial data used by the solver
         """
-
         self.init_vals: BGSystem = BGSystem.from_system(init_sys, copy=True)
         """Initial data for the EoM's defined at $t_0 = 0$."""
 
@@ -75,7 +74,7 @@ class BaseGEFSolver:
         self._test_ode()
 
     @classmethod
-    def toggle_event(self, event_name: str, toggle: bool):
+    def toggle_event(cls, event_name: str, toggle: bool):
         """
         Disable or enable an `Event` for the solver.
 
@@ -86,8 +85,8 @@ class BaseGEFSolver:
         toggle : bool
             if the event should be active or inactive
         """
-        if event_name in [event for event in self.known_events.keys()]:
-            self.known_events[event_name].active = toggle
+        if event_name in list(cls.known_events.keys()):
+            cls.known_events[event_name].active = toggle
             humanreadable = {True: "active", False: "inactive"}
             print(f"The event '{event_name}' is now {humanreadable[toggle]}")
         else:
@@ -126,8 +125,8 @@ class BaseGEFSolver:
                 # Try to get convergent solution
                 t0, yini, vals = self.initial_conditions()
                 sol = self.solve_eom(t0, yini, vals)
-            except KeyboardInterrupt:
-                raise KeyboardInterrupt
+            except KeyboardInterrupt as err:
+                raise KeyboardInterrupt from err
             except TruncationError:
                 if self.ntr < maxntr:
                     self._increase_ntr(min(ntrstep, maxntr - self.ntr))
@@ -175,14 +174,10 @@ class BaseGEFSolver:
         return yini
 
     def set_initial_conditions_to_default(self):
-        """
-        Configure the solver to use initial data from `init_vals` using `vals_to_yini`.
-        """
+        """Configure the solver to use initial data from `init_vals` using `vals_to_yini`."""
 
         def default_initial_conditions():
-            """
-            Compute initial data with `init_vals` using `vals_to_yini`.
-            """
+            """Compute initial data with `init_vals` using `vals_to_yini`."""
             t0 = 0
             vals = BGSystem.from_system(self.init_vals, True)
             vals.units = False
@@ -259,7 +254,6 @@ class BaseGEFSolver:
         rtol : float
             relative tolerance parameters (if needed)
         """
-
         # parse dynamical variables back to vals:
         vals.t.value = t
         vals.N.value = y[0]
@@ -299,7 +293,7 @@ class BaseGEFSolver:
 
     def ode(self, t: float, y: np.ndarray, vals: BGSystem) -> np.ndarray:
         """
-        subsequently call `update_vals` and `timestep` to formulate an ODE for `solve_ivp`.
+        Subsequently call `update_vals` and `timestep` to formulate an ODE for `solve_ivp`.
 
         Parameters
         ----------
@@ -359,7 +353,8 @@ class BaseGEFSolver:
         event_dict, event_funcs = self._setup_events()
 
         print(f"The GEFSolver aims at reaching t={self.tend} with ntr={self.ntr}.")
-        while not (done) and attempts < 10:
+
+        def solve_step(t0, yini):
             try:
                 tend = self.tend
                 atol = self.settings["atol"]
@@ -381,39 +376,40 @@ class BaseGEFSolver:
                     rtol=rtol,
                     events=event_funcs,
                 )
-                if not (sol.success):
+                if not sol.success:
                     raise TruncationError
-            # find
+                return sol
             except KeyboardInterrupt:
                 raise KeyboardInterrupt(
                     f"Interrupted solver at t={float(vals.t.value):.2f}, N={float(vals.N.value):.2f}."
-                )
+                ) from None
             except Exception as e:
                 print(
                     f"While solving the GEF ODE, an error occurred at t={float(vals.t.value):.2f}, N={float(vals.N.value):.2f}):"
                 )
                 print(e)
-                raise TruncationError
+                raise TruncationError from e
 
-            else:
-                sols.append(sol)
+        while not (done) and attempts < 10:
+            sol = solve_step(t0, yini)
+            sols.append(sol)
 
-                event_dict_new, command, terminal_event = (
-                    self._assess_event_occurrences(sol.t_events, sol.y_events, vals)
-                )
+            event_dict_new, command, terminal_event = self._assess_event_occurrences(
+                sol.t_events, sol.y_events, vals
+            )
 
-                for key in event_dict_new.keys():
-                    event_dict[key].append(event_dict_new[key])
+            for key in event_dict_new:
+                event_dict[key].append(event_dict_new[key])
 
-                if command in ["finish", "error"]:
-                    done = True
-                elif command == "repeat":
-                    print("Repeating")
-                    sols.pop()
-                elif command == "proceed":
-                    # print("Proceeding")
-                    t0 = sol.t[-1]
-                    yini = sol.y[:, -1]
+            if command in ["finish", "error"]:
+                done = True
+            elif command == "repeat":
+                print("Repeating")
+                sols.pop()
+            elif command == "proceed":
+                # print("Proceeding")
+                t0 = sol.t[-1]
+                yini = sol.y[:, -1]
 
         sol = self._finalise_solution(sols, event_dict, terminal_event)
 
@@ -488,7 +484,7 @@ class BaseGEFSolver:
                             f"Increasing tend by {item - self.tend:.1f} to {item:.1f}"
                         )
                         setattr(self, key, item)
-                elif key in self.settings.keys():
+                elif key in self.settings:
                     self.update_settings({key: item})
                 else:
                     print(f"Unknown setting '{key}', ignoring input.")
@@ -533,10 +529,10 @@ class BaseGEFSolver:
             ]
             solution.message = f"A terminal event occured: '{trigger_event}'"
 
-        for event_name in event_dict.keys():
-            try:
+        for event_name in event_dict:
+            if event_dict[event_name]:
                 event_dict[event_name] = np.concatenate(event_dict[event_name])
-            except ValueError:
+            else:
                 event_dict[event_name] = np.array(event_dict[event_name])
 
         solution.events = event_dict
@@ -562,13 +558,11 @@ class BaseGEFSolver:
         self.update_vals(t, y, vals)
 
     def update_settings(self, **new_settings):
-        """
-        Update the `settings` of the class.
-        """
+        """Update the `settings` of the class."""
         unknown_settings = []
 
         for setting, value in new_settings.items():
-            if setting not in self.settings.keys():
+            if setting not in self.settings:
                 unknown_settings.append(setting)
             elif value != self.settings[setting]:
                 print(f"Changing '{setting}' from {self.settings[setting]} to {value}.")
@@ -587,13 +581,15 @@ class BaseGEFSolver:
         try:
             t, yini, vals = self.initial_conditions()
         except Exception:
-            raise ODECompilationError("Error while computing initial conditions.")
+            raise ODECompilationError(
+                "Error while computing initial conditions."
+            ) from None
         try:
             self.ode(t, yini, vals)
         except Exception:
             raise ODECompilationError(
                 "Error while trying to compute a single ODE timestep."
-            )
+            ) from None
 
 
 def GEFSolver(
@@ -601,7 +597,7 @@ def GEFSolver(
     new_update_vals: Callable,
     new_timestep: Callable,
     new_variables: dict,
-    new_events: list["Event"] = [],
+    new_events: list["Event"] | None = None,
 ):
 
     class CustomGEFSolver(BaseGEFSolver):
@@ -609,7 +605,11 @@ def GEFSolver(
         update_vals = staticmethod(new_update_vals)
         timestep = staticmethod(new_timestep)
         known_variables = new_variables
-        known_events = {event.name: event for event in new_events}
+        known_events = (
+            {event.name: event for event in new_events}
+            if new_events is not None
+            else {}
+        )
 
     CustomGEFSolver.__qualname__ = "GEFSolver"
     CustomGEFSolver.__module__ = __name__
@@ -653,7 +653,7 @@ class Event:
     @staticmethod
     def event_func(t: float, y: np.ndarray, sys: BGSystem) -> float:
         """
-        The event tracked by `Event`
+        The event tracked by `Event`.
 
         This method is overwritten by the `func` input upon class initialisation.
         The signature and return of `func`needs to match this method
@@ -765,15 +765,11 @@ class ObserverEvent(Event):
 
 
 class TruncationError(Exception):
-    """
-    Exception indicating that a GEF solution was unsuccessful.
-    """
+    """Indicates an unsucessful GEF solution."""
 
 
 class ODECompilationError(Exception):
-    """
-    Exception indicating that an error occured while testing the ODE of a model.
-    """
+    """Exception indicating that an error occured while testing the ODE of a model."""
 
 
 # define longer method docs from docs_solver:

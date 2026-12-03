@@ -21,7 +21,7 @@ __doc__ = DOCS["module"]
 
 
 def omega_gw(
-    k: np.ndarray, PT: np.ndarray, Nend: float, Hend: float, Trh: None | float = None
+    k: np.ndarray, pt: np.ndarray, Nend: float, Hend: float, Trh: float | None = None
 ) -> tuple[np.ndarray, np.ndarray]:
     r"""
     Compute $h^2 \Omega_{\rm GW}(f)$ from a tensor power spectrum.
@@ -30,7 +30,7 @@ def omega_gw(
     ----------
     k : NDarray
         momenta in Planck units
-    PT : NDarray
+    pt : NDarray
         the tensor power spectrum at the end of inflation as a function of momentum
     Nend : float
         the number of e-folds at the end of inflation
@@ -43,13 +43,12 @@ def omega_gw(
     -------
     f : NDarray
         frequencies today (in Hz)
-    h2OmegaGw : NDarray
+    h2_omega_gw : NDarray
         the gravitational-wave spectrum as a function of frequency today
     """
-
     f = k_to_f(k, Nend, Hend, Trh)
     if Trh is None:
-        TransferRH = 1
+        transfer_rh = 1
     else:
         frh = (
             1
@@ -71,30 +70,29 @@ def omega_gw(
             * gev_to_hz
         )
 
-        TransferRH = 1 / (1.0 - 0.22 * (f / frh) ** 1.5 + 0.65 * (f / frh) ** 2)
-        TransferRH = np.where(np.log(f / fend) < 0, TransferRH, np.zeros(f.shape))
+        transfer_rh = 1 / (1.0 - 0.22 * (f / frh) ** 1.5 + 0.65 * (f / frh) ** 2)
+        transfer_rh = np.where(np.log(f / fend) < 0, transfer_rh, np.zeros(f.shape))
 
-    TransferMD = 1 + 9 / 32 * (feq / f) ** 2
+    transfer_md = 1 + 9 / 32 * (feq / f) ** 2
 
-    h2OmegaGW = (
+    h2_omega_gw = (
         h**2
         * omega_r
         / 24
-        * PT
+        * pt
         * (g_rho_freq(f) / g_rho_0)
         * (g_s_0 / g_s_freq(f)) ** (4 / 3)
-        * TransferMD
-        * TransferRH
+        * transfer_md
+        * transfer_rh
     )
 
-    return f, h2OmegaGW
+    return f, h2_omega_gw
 
 
 def k_to_f(
-    k: np.ndarray, Nend: float, Hend: float, Trh: None | float = None
+    k: np.ndarray, Nend: float, Hend: float, Trh: float | None = None
 ) -> ArrayLike:
-    r"""
-    Compute frequency today from momentum at the end of inflation
+    r"""Compute frequency today from momentum at the end of inflation.
 
     Parameters
     ----------
@@ -112,7 +110,6 @@ def k_to_f(
     f : NDarray
         frequencies today (in Hz)
     """
-
     if Trh is None:
         Trh = np.sqrt(3 * Hend / np.pi) * (10 / 106.75) ** (1 / 4) * M_pl
         Trh = Trh * (106.75 / g_rho(Trh)) ** (1 / 4)

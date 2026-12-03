@@ -90,8 +90,8 @@ class PowSpecT:
         ----------
         nmodes : NDArray
             the number of momenta
-        ModePath : str
-            path to a file containing gauge-field mode functions
+        spec : GaugeSpec
+            the gauge-field spectrum
         FastGW : bool
             If `True`, only the expected dominant contributions to $\mathcal{P}_{T,\lambda}^{\mathrm{ind}}$ are computed
         atols : list
@@ -108,7 +108,6 @@ class PowSpecT:
         PT : dict
             a dictionary containing all contributions to the tensor power spectrum and its total.
         """
-
         k = np.logspace(np.log10(self.mink), np.log10(10 * self.maxk), nmodes)
         ks, tstarts = self._find_tinit_bd(k, mode="k")
 
@@ -238,7 +237,6 @@ class PowSpecT:
         duk : NDArray
             the derivative of the vacuum tensor modes, $a\sqrt{2/k}\dot{u}(t, k)$
         """
-
         if len(teval) == 0:
             teval = self._t
         tend = max(teval)
@@ -451,7 +449,6 @@ class PowSpecT:
         KeyError
             if `mode` is not 't, 'k' or 'N'
         """
-
         pwr = 5 / 2
 
         t = self._t
@@ -554,7 +551,6 @@ class PowSpecT:
         pt_ind : float
             the gauge-field induced tensor power spectrum
         """
-
         cutUV = self._khN(Ngrid[ind]) / k
         cutIR = min(pgrid) / k
         HN = self._HN(Ngrid)

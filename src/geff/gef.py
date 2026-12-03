@@ -35,7 +35,6 @@ class BaseGEF:
         TypeError
             if the input is of the wrong type.
         """
-
         for val in self._input_signature:
             if val.name not in kwargs:
                 raise KeyError(f"Missing input '{val.name}'")
@@ -82,9 +81,7 @@ class BaseGEF:
 
     @classmethod
     def print_input(cls):
-        """
-        Print the input required to initialize the class.
-        """
+        """Print the input required to initialize the class."""
         print("This GEF model expects the following input:\n")
         for i in cls._input_signature:
             print(f" * {i.get_description()}")
@@ -92,9 +89,7 @@ class BaseGEF:
 
     @classmethod
     def print_ingredients(cls):
-        """
-        Print a list of known variables, functions and constants for this model.
-        """
+        """Print a list of known variables, functions and constants for this model."""
         print("This GEF model knows the following variables:\n")
         for key, item in cls.GEFSolver.known_variables.items():
             if len(item) > 0:
@@ -153,7 +148,7 @@ class BaseGEF:
 
         Returns
         -------
-        vals : BGSystem
+        bg : BGSystem
             contains the background evolution obtained from `GEFSolver`
         spec : GaugeSpec or None
             the result of `ModeSolver.compute_spectrum`
@@ -180,8 +175,8 @@ class BaseGEF:
         }
 
         done = False
-        vals = BGSystem.from_system(self.initial_data, copy=True)
-        vals.units = False
+        bg = BGSystem.from_system(self.initial_data, copy=True)
+        bg.units = False
         sol = None
         spec = None
         t_reinit = 0.0
@@ -194,13 +189,13 @@ class BaseGEF:
             # This can be taken care of internally. The GEF should not need to get sol objects...
             sol_new = solver.compute_GEF_solution()
             sol = self._update_sol(sol, sol_new)
-            solver.parse_arr_to_sys(sol.t, sol.y, vals)
+            solver.parse_arr_to_sys(sol.t, sol.y, bg)
 
             if nmodes is not None:
                 print(
                     "Using last successful GEF solution to compute gauge-field mode functions."
                 )
-                mbm = self.ModeSolver(vals)
+                mbm = self.ModeSolver(bg)
 
                 # Add rtol method to MbM, store rtol as class attribute
                 rtol = solver.settings["rtol"]
@@ -213,7 +208,7 @@ class BaseGEF:
 
                 agreement, reinit_spec, error = self.mbm_crosscheck(
                     spec,
-                    vals,
+                    bg,
                     err_tol=err_tol,
                     err_thr=err_thr,
                     binning=binning,
@@ -248,8 +243,8 @@ class BaseGEF:
             sol.error = error
             if print_stats:
                 self._print_summary(sol)
-            vals.units = True
-            return vals, spec, sol
+            bg.units = True
+            return bg, spec, sol
 
         else:
             raise RuntimeError(f"GEF did not complete after {attempt} attempts.")
@@ -275,9 +270,7 @@ class BaseGEF:
 
     @staticmethod
     def _update_sol(sol_old, sol_new):
-        """
-        Update an old GEF solution with a new one, overwriting the overlap.
-        """
+        """Update an old GEF solution with a new one, overwriting the overlap."""
         if sol_old is None:
             return sol_new
         else:
@@ -305,7 +298,7 @@ class BaseGEF:
     def mbm_crosscheck(
         self,
         spec: GaugeSpec,
-        vals: BGSystem,
+        bg: BGSystem,
         err_tol: float,
         err_thr: float,
         binning: int,
@@ -318,7 +311,9 @@ class BaseGEF:
 
         Parameters
         ----------
-        vals : BGSystem
+        spec : GaugeSpec
+            the spectrum against which to compare the GEF solution.
+        bg : BGSystem
             contains the GEF solution.
         err_tol : float
             the tolerance on the RMS and final error.
@@ -326,7 +321,7 @@ class BaseGEF:
             passed to `estimate_GEF_error`.
         binning : int
             passed to `estimate_GEF_error`.
-        integratorkwargs:
+        integrator_kwargs:
             passed to kwargs of `estimate_GEF_error`.
 
         Returns
@@ -343,9 +338,7 @@ class BaseGEF:
             ref = [a.name for a in gf.zeros]
             cut = gf.cutoff.name
 
-            error = GEFError(
-                vals, spec, ref, cut, binning, err_thr, **integrator_kwargs
-            )
+            error = GEFError(bg, spec, ref, cut, binning, err_thr, **integrator_kwargs)
 
             error.print_summary()
 
@@ -453,9 +446,7 @@ def compile_model(modelname: str, settings: dict | None = None):
 
 
 class ModelError(Exception):
-    """
-    Exception for errors when compiling a GEF model.
-    """
+    """Exception for errors when compiling a GEF model."""
 
 
 generate_docs(docs_gef.DOCS)

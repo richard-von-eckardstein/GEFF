@@ -1,5 +1,5 @@
 r"""
-$\newcommand{\bm}[1]{\boldsymbol{#1}}$
+$\newcommand{\bm}[1]{\boldsymbol{#1}}$S
 
 Welcome to our visitor's tour of the **Gradient Expansion Formalism Factory**!
 
@@ -116,10 +116,16 @@ m = 6.16e-6
 beta = 15
 
 phi = 15.55
-dphi = -np.sqrt(2/3)*m
+dphi = -np.sqrt(2 / 3) * m
 
-def V(x): return 0.5*m**2*x**2
-def dV(x): return m**2*x
+
+def V(x):
+    return 0.5 * m**2 * x**2
+
+
+def dV(x):
+    return m**2 * x
+
 
 mod = paiGEF(beta=beta, phi=phi, dphi=dphi, V=V, dV=dV)
 ```
@@ -152,9 +158,9 @@ For example, you can use it to make a basic plot showing the evolution of the en
 import matplotlib.pyplot as plt
 
 # Plot the fractional energy densities as a function of e-folds:
-plt.plot(sol.N, sol.dphi**2/(6*sol.H**2)) # inflaton kinetic energy density
-plt.plot(sol.N, (sol.E + sol.B)/(6*sol.H**2)) # electromagnetic energy density
-plt.plot(sol.N, sol.V(sol.phi)/(3*sol.H**2)) # inflaton potential energy density
+plt.plot(sol.N, sol.dphi**2 / (6 * sol.H**2))  # inflaton kinetic energy density
+plt.plot(sol.N, (sol.E + sol.B) / (6 * sol.H**2))  # electromagnetic energy density
+plt.plot(sol.N, sol.V(sol.phi) / (3 * sol.H**2))  # inflaton potential energy density
 
 plt.yscale("log")
 
@@ -228,7 +234,7 @@ It's that easy!
 To finish this first part of our tour, let us sample a second GEF flavor, "fai_kh":
 ```python
 # initialize the model
-faiGEF = compile_model("fai_kh", {"picture":"electric"})
+faiGEF = compile_model("fai_kh", {"picture": "electric"})
 
 # choose initial conditions
 mod = faiGEF(beta=...)
@@ -365,8 +371,8 @@ from geff.bgtypes import define_const
 from geff.bgtypes import t, N, a, E, B, G, kh, GF
 
 # We also need to define some new objects:
-H = define_const("H", qu_omega=1, qu_mu=0) # Hubble rate (scales like inverse time)
-xi = define_const("xi", qu_omega=0, qu_mu=0) # instability parameter
+H = define_const("H", qu_omega=1, qu_mu=0)  # Hubble rate (scales like inverse time)
+xi = define_const("xi", qu_omega=0, qu_mu=0)  # instability parameter
 ```
 We use `define_const` to define the constants for our model: $H$ and $\xi$.
 The Hubble rate has mass dimension one, and scales with an inverse timescale $\omega$ as, $H = \bar{H} \omega$.
@@ -386,13 +392,13 @@ All the variables we have defined serve a specific purpose in our GEF model. To 
 In our case, this would look as follows:
 ```python
 quantities = {
-            "time":[t], # this is mandatory!
-            "dynamical":[kh], # kh is best evolved from an ODE
-            "gauge":[GF], # state the obvious
-            "static":[N, a, E, B, G], # directly computed from other variables
-            "constant":[H, xi], # we assume de-Sitter space, and xi is a constant
-            "function":[]  # our model does not need any functions
-            }
+    "time": [t],  # this is mandatory!
+    "dynamical": [kh],  # kh is best evolved from an ODE
+    "gauge": [GF],  # state the obvious
+    "static": [N, a, E, B, G],  # directly computed from other variables
+    "constant": [H, xi],  # we assume de-Sitter space, and xi is a constant
+    "function": [],  # our model does not need any functions
+}
 ```
 
 ## Write a recipe
@@ -408,8 +414,8 @@ So, we need to define how to translate between the two.
 First up, we define how to interpret user input to initialize the array $\vec{y}$:
 ```python
 def initial_conditions(sys, ntr):
-    yini = np.zeros(1 + 3*(ntr+1))
-    yini[0] = np.log(2*abs(sys.xi)*sys.H) #index 0 of yini is log(kh)
+    yini = np.zeros(1 + 3 * (ntr + 1))
+    yini[0] = np.log(2 * abs(sys.xi) * sys.H)  # index 0 of yini is log(kh)
 
     # initialize all F_X^n as zero at indices [1:]
 
@@ -432,17 +438,17 @@ To define `update_values`, we can use all the variables which we have previously
 def update_values(t, y, sys):
     # evolution of spacetime
     sys.t.value = t
-    sys.N.value = sys.t*sys.H #perfect de Sitter
+    sys.N.value = sys.t * sys.H  # perfect de Sitter
 
     # watch out, you can use sys.X as an array,
     # but to pass to other functions, it is better to use sys.X.value
     sys.a.value = np.exp(sys.N.value)
 
     # define how kh is computed from xi:
-    sys.kh.value = np.exp(y[0]) # y[0] is log(kh)
+    sys.kh.value = np.exp(y[0])  # y[0] is log(kh)
 
     # use that y[1] = F_E^0, y[2] = F_B^0, y[3] = F_G^0
-    rescale = (sys.kh/sys.a)**4
+    rescale = (sys.kh / sys.a) ** 4
     sys.E.value = rescale * y[1]
     sys.B.value = rescale * y[2]
     sys.G.value = rescale * y[3]
@@ -455,10 +461,11 @@ For `timestep`, we can make use of some predefined functions in the `.utility` m
 from geff.utility.eom import gauge_field_ode
 from geff.utility.boundary import boundary_pai
 
+
 def timestep(t, y, sys):
     dydt = np.zeros_like(y)
 
-    dlnkhdt = sys.H.value #dlnkhdt derivative
+    dlnkhdt = sys.H.value  # dlnkhdt derivative
     dydt[0] = dlnkhdt
 
     xi = sys.xi.value
@@ -467,15 +474,15 @@ def timestep(t, y, sys):
     W = boundary_pai(xi)
 
     # reshape arrays to fit gauge_field_ode
-    Fcol = y[1:].shape[0]//3
-    F = y[1:].reshape(Fcol,3)
+    Fcol = y[1:].shape[0] // 3
+    F = y[1:].reshape(Fcol, 3)
 
     # compute the gauge-field ODEs
-    dFdt = gauge_field_ode(F, sys.a, sys.kh, 2*sys.H*xi, W, dlnkhdt)
+    dFdt = gauge_field_ode(F, sys.a, sys.kh, 2 * sys.H * xi, W, dlnkhdt)
     # note that we can use 'a', 'kh' etc.;
     # 'update_values' is called before 'timestep'
 
-    dydt[1:] = dFdt.reshape(Fcol*3) # reshape to fit dydt
+    dydt[1:] = dFdt.reshape(Fcol * 3)  # reshape to fit dydt
 
     return dydt
 ```
@@ -521,7 +528,7 @@ def define_units(H):
     # The characteristic inverse time scale is the constant Hubble rate in Planck units
     freq = H
     # The characteristic energy scale is the Planck mass (in Planck units)
-    amp = 1.
+    amp = 1.0
     return freq, amp
 ```
 The arguments of `define_units` must be a subset of `model_input`. In this case, we only need the Hubble rate, `H` to define our unit system:

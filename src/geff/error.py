@@ -186,7 +186,6 @@ class _ProcessedError(Mapping):
     @staticmethod
     def _bin_errors(raw, nt, binning):
         """Average consecutive samples, with bins aligned from the right."""
-
         width = 1 if binning is None else binning
 
         stops = np.arange(nt, 0, -width)[::-1]
@@ -194,7 +193,10 @@ class _ProcessedError(Mapping):
 
         errors = {
             name: np.array(
-                [err[start:stop].mean() for start, stop in zip(starts, stops, strict=True)]
+                [
+                    err[start:stop].mean()
+                    for start, stop in zip(starts, stops, strict=True)
+                ]
             )
             for name, err in raw.items()
         }

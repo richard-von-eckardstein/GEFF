@@ -15,8 +15,7 @@ from .utility.mode import approximate_conformal_time, bd_classic, mode_equation_
 
 class GaugeSpec(dict):
     def __init__(self, in_dict: dict):
-        """
-        Initialise the spectrum from a dictionary.
+        """Initialise the spectrum from a dictionary.
 
         Parameters
         ----------
@@ -30,6 +29,7 @@ class GaugeSpec(dict):
         ValueError
             if `len(in_dict['t']) != len(in_dict['N'])` or if
             `in_dict['X']).shape != (len(in_dict['k']),len(in_dict['t']))` for `'X'` in `['Ap', 'dAp', 'Am', 'dAm']`.
+
         """
         for key in ["t", "N", "k", "Ap", "dAp", "Am", "dAm"]:
             if key not in in_dict:
@@ -47,8 +47,7 @@ class GaugeSpec(dict):
 
     @classmethod
     def read_spec(cls, path: str, format="new"):
-        """
-        Initialise the class from a file.
+        """Initialise the class from a file.
 
         Parameters
         ----------
@@ -59,6 +58,7 @@ class GaugeSpec(dict):
         -------
         spec : GaugeSpec
             the imported spectrum
+
         """
         if format == "old":
             input_df = pd.read_csv(path, sep=",")
@@ -92,31 +92,30 @@ class GaugeSpec(dict):
                 return cls(dict(data))
 
     def save_spec(self, path: str):
-        """
-        Store the spectrum in a file.
+        """Store the spectrum in a file.
 
         Parameters
         ----------
         path : str
             path to the data
+
         """
         with open(path, "wb") as f:
             np.savez_compressed(f, **self)
 
     def get_dim(self) -> dict:
-        """
-        Get the number of time coordinates and momenta stored in the spectrum.
+        """Get the number of time coordinates and momenta stored in the spectrum.
 
         Returns
         -------
         dict
             a dictionary encoding the spectrum's shape
+
         """
         return {"kdim": len(self["k"]), "tdim": len(self["t"])}
 
     def tslice(self, ind: int) -> dict:
-        """
-        Evaluate the spectrum at time `self['t'][ind]`.
+        """Evaluate the spectrum at time `self['t'][ind]`.
 
         Parameters
         ----------
@@ -127,8 +126,8 @@ class GaugeSpec(dict):
         -------
         spec_slice : SpecSlice
             the spectrum at time `self['t'][ind]`
-        """
 
+        """
         spec_slice = {}
         for key in self.keys():
             if key in ["N", "t", "cut"]:
@@ -140,8 +139,7 @@ class GaugeSpec(dict):
         return SpecSlice(spec_slice)
 
     def kslice(self, ind: int) -> dict:
-        """
-        Obtain the time evolution for the momentum `self['k'][ind]`.
+        """Obtain the time evolution for the momentum `self['k'][ind]`.
 
         Parameters
         ----------
@@ -152,8 +150,8 @@ class GaugeSpec(dict):
         -------
         spec_slice : dict
             a dictionary with keys like `self`
-        """
 
+        """
         spec_slice = {}
         for key in self.keys():
             if key in ["N", "t", "cut"]:
@@ -167,8 +165,7 @@ class GaugeSpec(dict):
     def integrate(
         self, bg: BGSystem, n: int = 0, cutoff="kh", **integrator_kwargs
     ) -> np.ndarray:
-        r"""
-        Compute the three integrals $\mathcal{F}_\mathcal{X}^{(n)}(t)$ for $\mathcal{X} = \mathcal{E}, \mathcal{B},\mathcal{G}$ for fixed $n$ and each time $t$ in the spectrum.
+        r"""Compute the three integrals $\mathcal{F}_\mathcal{X}^{(n)}(t)$ for $\mathcal{X} = \mathcal{E}, \mathcal{B},\mathcal{G}$ for fixed $n$ and each time $t$ in the spectrum.
 
         If the time coordinates stored in `BG` do not match those stored in the spectrum, $k_{\rm UV}(t)$ is evaluated using interpolation.
 
@@ -189,8 +186,8 @@ class GaugeSpec(dict):
         FMbM : NDArray
             $\mathcal{F}_\mathcal{E}^{(n)}(t)$, $\mathcal{F}_\mathcal{B}^{(n)}(t)$, $\mathcal{F}_\mathcal{B}^{(n)}(t)$ stored in a shape (N, 3, 2).
             The first index corresponds to time $t$, the second index to $\mathcal{X}$, the third index is the integral result (at 0) and its error (at 1).
-        """
 
+        """
         self._add_cutoff(bg, cutoff)
 
         tdim = self.get_dim()["tdim"]
@@ -203,8 +200,7 @@ class GaugeSpec(dict):
         return gf_mbm
 
     def merge_spectra(self, spec: GaugeSpec):
-        """
-        Combine two spectra with the same momenta $k$ but unequal times $t$.
+        """Combine two spectra with the same momenta $k$ but unequal times $t$.
 
         Parameters
         ----------
@@ -232,8 +228,7 @@ class GaugeSpec(dict):
                     self[key] = np.concatenate([self[key][:, :ind], spec[key]], axis=1)
 
     def add_momenta(self, spec: GaugeSpec):
-        """
-        Combine two spectra with the same times $t$ but unequal momenta $k$.
+        """Combine two spectra with the same times $t$ but unequal momenta $k$.
 
         Parameters
         ----------
@@ -246,7 +241,6 @@ class GaugeSpec(dict):
             if the times $t$ do not match up.
 
         """
-
         assert (np.round(spec["t"], 1) == np.round(self["t"], 1)).all()
 
         newks = []
@@ -278,13 +272,13 @@ class GaugeSpec(dict):
             self[md] = np.concatenate(newmodes[md], axis=0)
 
     def remove_momenta(self, ind):
-        """
-        Remove the spectrum at momentum `self["k"][ind]`.
+        """Remove the spectrum at momentum `self["k"][ind]`.
 
         Parameters
         ----------
         ind : int
             the index at which to remove the spectrum entry
+
         """
         self["k"] = np.delete(self["k"], ind)
         for md in ["Ap", "dAp", "Am", "dAm"]:
@@ -427,8 +421,7 @@ class BaseModeSolver:
     initialise_in_bd = staticmethod(bd_classic)
 
     def __init__(self, sys: BGSystem):
-        """
-        Import the evolution of the background dynamics to configure the solver.
+        """Import the evolution of the background dynamics to configure the solver.
 
         All values in the BGSystem are treated in numerical units.
 
@@ -443,6 +436,7 @@ class BaseModeSolver:
             if `sys` is missing a `Val` or `Func` object from `necessary_keys`
         ValueError:
             if the keys in `necessary_keys` are not `Val` or `Func` objects.
+
         """
         og_units = sys.units
         sys.units = False
@@ -510,8 +504,7 @@ class BaseModeSolver:
     def compute_spectrum(
         self, nvals: int, t_interval: tuple | None = None, **solver_kwargs
     ) -> GaugeSpec:
-        r"""
-        Evolve a gauge-field spectrum from Bunch-Davies initial conditions.
+        r"""Evolve a gauge-field spectrum from Bunch-Davies initial conditions.
 
         Evolve the mode functions $A_\lambda(t,k)$ and its derivative in time for $n$ modes between $k_{\rm UV}(t_{\rm min})$ and $k_{\rm UV}(t_{\rm max})$.
         The $n$ evolved modes are more densly spaced when $\log k_{\rm UV}(t)$ increases more slowly to ensure a higher density of modes
@@ -530,8 +523,8 @@ class BaseModeSolver:
         -------
         spec : GaugeSpec
             the gauge-field spectrum
-        """
 
+        """
         if t_interval is None:
             t_interval = (self.__tmin, max(self._t))
         ks, tstart = self._find_tinit_bd(
@@ -562,8 +555,7 @@ class BaseModeSolver:
     def update_spectrum(
         self, spec: GaugeSpec, tstart: float, **solver_kwargs
     ) -> GaugeSpec:
-        r"""
-        Update an existing gauge-field spectrum starting from $t_{\rm start}$
+        r"""Update an existing gauge-field spectrum starting from $t_{\rm start}$.
 
         Starting from the modes stored in `GaugeSpec`, the function re-evaluates the evolution starting from $t_{\rm start}$.
         Additional gauge-field modes are evolved starting from Bunch&ndash;Davies to account for new modes crossing the horizon
@@ -582,8 +574,8 @@ class BaseModeSolver:
         -------
         spec : GaugeSpec
             the updated gauge-field spectrum
-        """
 
+        """
         indstart = np.searchsorted(self._t, tstart, "left")
         teval = self._t[indstart:]
         Neval = self._N[indstart:]
@@ -666,12 +658,10 @@ class BaseModeSolver:
 
         return spec
 
-
     def _evolve_from_bd(
         self, k: float, tstart: float, atol: float | None = None, rtol: float = 1e-5
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        """
-        Evolve a mode with momentum $k$ starting from Bunch-Davies initial conditions.
+        r"""Evolve a mode with momentum $k$ starting from Bunch-Davies initial conditions.
 
         Parameters
         ----------
@@ -694,8 +684,8 @@ class BaseModeSolver:
             the positive helicity mode
         dym : NDArray
             the derivative of the negative helicity mode
-        """
 
+        """
         # Initial conditions for y and dydt for both helicities (rescaled appropriately)
         yini = self.initialise_in_bd(tstart, k, **self._kwargs_bd)
 
@@ -734,8 +724,7 @@ class BaseModeSolver:
         atol: float | None = None,
         rtol: float = 1e-5,
     ):
-        """
-        Evolve a mode of momentum $k$ from $t_{\rm ini}$.
+        r"""Evolve a mode of momentum $k$ from $t_{\rm ini}$.
 
         Parameters
         ----------
@@ -762,6 +751,7 @@ class BaseModeSolver:
             the positive helicity mode
         dym : NDArray
             the derivative of the negative helicity mode
+
         """
 
         # Define ODE
@@ -790,8 +780,7 @@ class BaseModeSolver:
         return yp, dyp, ym, dym
 
     def _create_k_array(self, nvals: int, t_interval: tuple) -> np.ndarray:
-        r"""
-        Create an array of $n$ momenta
+        r"""Create an array of $n$ momenta.
 
         The $n$ modes are generated between $k_{\rm UV}(t_{\rm min})$ and $k_{\rm UV}(t_{\rm max})$.
         First, $m$ of modes $k = k_{\rm UV}$ with t evenly spaced between $t_{\rm min}$ and $t_{\rm max}$ are generated.
@@ -809,8 +798,8 @@ class BaseModeSolver:
         -------
         NDArray
             an array of momenta with size nvals
-        """
 
+        """
         # create an array of values log(10*kh(t))
         logks = np.logks = np.log(10 * self._khf(np.linspace(*t_interval, nvals)))
 
@@ -833,8 +822,7 @@ class BaseModeSolver:
     def _find_tinit_bd(
         self, init: np.ndarray, mode: str = "k"
     ) -> tuple[np.ndarray, np.ndarray]:
-        """
-        Determines the pair of $k$ and $t$ satisfying $k = 10^(5/2)k_h(t)$.
+        """Determine the pair of $k$ and $t$ satisfying $k = 10^(5/2)k_h(t)$.
 
         Depending on `mode`, `init` may be a time coordinate (`mode='t'`), $e$-folds (`mode='N'`) or momentum (`mode='k'`).
 
@@ -856,8 +844,8 @@ class BaseModeSolver:
         ------
         KeyError
             if `mode` is not 't, 'k' or 'N'
-        """
 
+        """
         if mode == "t":
             tstart = init
             ks = 10 ** (5 / 2) * self._khf(tstart)
@@ -892,8 +880,7 @@ def ModeSolver(
     default_atol: float = 1e-3,
 ):
     class CustomModeSolver(BaseModeSolver):
-        """
-        A subclass of `BaseModeSolver` new mode equation and initial condition adapted to a new GEF model
+        """A subclass of `BaseModeSolver` new mode equation and initial condition adapted to a new GEF model.
 
         It Inherits all methods from `BaseModeSolver` but changes the attributes:
         - `BaseModeSolver.mode_equation`
@@ -907,10 +894,14 @@ def ModeSolver(
 
         # Overwrite class attibutes of ModeByMode with new mode equations, boundary conditions and default tolerances.
         mode_equation = staticmethod(new_mode_eq)
-        _ode_dict: ClassVar[dict] = {attr.name: kwarg for kwarg, attr in ode_keys.items()}
+        _ode_dict: ClassVar[dict] = {
+            attr.name: kwarg for kwarg, attr in ode_keys.items()
+        }
 
         initialise_in_bd = staticmethod(new_bd_init)
-        _bd_dict: ClassVar[dict] = {attr.name: kwarg for kwarg, attr in init_keys.items()}
+        _bd_dict: ClassVar[dict] = {
+            attr.name: kwarg for kwarg, attr in init_keys.items()
+        }
         cutoff = new_cutoff
 
         necessary_keys: ClassVar[list] = list(

@@ -1,6 +1,8 @@
-r"""
-This module facilitates computing boundary terms which appear when computing the evolution of gauge-field bilinears like $\langle \boldsymbol{E}^2 \rangle$
-due to the time dependence of the UV-regulator scale $k_{\rm h}$.
+r"""Facilitate computation of boundary terms.
+
+Boundary terms arise when computing the evolution of gauge-field bilinears like
+$\langle \boldsymbol{E}^2 \rangle$ due to the time dependence of the UV-regulator
+scale $k_{\rm h}$.
 
 All functions in this module return the same quantities, namely
 $$E_\lambda(\xi, s) = \frac{1}{r^2}\left| (i r - i \lambda \xi - s) W_{-i \lambda \xi, \frac{1}{2} + s}(-2 i r) + W_{1-i \lambda \xi, 1/2 + s}(-2 i r) \right|^2 \, , $$
@@ -22,9 +24,7 @@ mp.dps = 8
 
 
 def boundary_pai(xi) -> np.ndarray:
-    """
-    Compute boundary terms in the absence of Schwinger pair production.
-    """
+    """Compute boundary terms in the absence of Schwinger pair production."""
     if abs(xi) >= 3:
         return boundary_approx_pai(xi)
     else:
@@ -32,9 +32,7 @@ def boundary_pai(xi) -> np.ndarray:
 
 
 def boundary_fai(xi, s) -> np.ndarray:
-    """
-    Compute boundary terms including Schwinger pair production.
-    """
+    """Compute boundary terms including Schwinger pair production."""
     if abs(xi) >= 4:
         return boundary_approx_fai(xi, s)
     else:

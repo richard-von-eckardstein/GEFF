@@ -1,6 +1,4 @@
-"""
-A module containing equations of motions for common quantities in GEF models.
-"""
+"""A module containing equations of motions for common quantities in GEF models."""
 
 import math
 
@@ -103,7 +101,6 @@ def dlnkh(
     dlnkh : float
          ${\rm d} \log k_{\rm h} / {\rm d}t$.
     """
-
     r = 2 * abs(xi)
 
     fc = a * H * r
@@ -155,7 +152,6 @@ def gauge_field_ode(
     dFdt : NDArray
         the time derivative of [$\mathcal{F}_\mathcal{E}^{(n)}$, $\mathcal{F}_\mathcal{B}^{(n)}$, $\mathcal{F}_\mathcal{G}^{(n)}$], shape (3,ntr)
     """
-
     fe = F[:, 0]
     fb = F[:, 1]
     fg = F[:, 2]
@@ -185,7 +181,9 @@ def gauge_field_ode(
         - 2 * scale * fg[1:]
         + 2 * scalar_coupling * fg[:-1]
     )
-    dfdt[:-1, 1] = bdr_f[:-1, 1] - (4 + ns[:-1]) * dlnkhdt * fb[:-1] + 2 * scale * fg[1:]
+    dfdt[:-1, 1] = (
+        bdr_f[:-1, 1] - (4 + ns[:-1]) * dlnkhdt * fb[:-1] + 2 * scale * fg[1:]
+    )
     dfdt[:-1, 2] = (
         bdr_f[:-1, 2]
         - (4 + ns[:-1]) * dlnkhdt * fg[:-1]
@@ -401,7 +399,9 @@ def gauge_field_ode_schwinger(
         - 2 * scale * fg[1:]
         + 2 * scalar_coupling * fg[:-1]
     )
-    dfdt[:-1, 1] = bdr_f[:-1, 1] - (4 + ns[:-1]) * dlnkhdt * fb[:-1] + 2 * scale * fg[1:]
+    dfdt[:-1, 1] = (
+        bdr_f[:-1, 1] - (4 + ns[:-1]) * dlnkhdt * fb[:-1] + 2 * scale * fg[1:]
+    )
     dfdt[:-1, 2] = (
         bdr_f[:-1, 2]
         - (4 + ns[:-1]) * dlnkhdt * fg[:-1]
