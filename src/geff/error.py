@@ -1,15 +1,25 @@
+from collections.abc import Mapping
+
 import numpy as np
 from scipy.interpolate import CubicSpline
-from geff.mbm import GaugeSpec
-from geff.bgtypes import BGSystem
 from tabulate import tabulate
-from _collections_abc import Mapping
 
-
+from geff.bgtypes import BGSystem
+from geff.mbm import GaugeSpec
 
 
 class GEFError:
-    def __init__(self, bg : BGSystem, spec : GaugeSpec, references : tuple=("E","B","G"), cutoff : str="kh", binning : None|int=5, threshold : float=0.025, verbose : bool=True, **integrator_kwargs):
+    def __init__(
+        self,
+        bg: BGSystem,
+        spec: GaugeSpec,
+        references: tuple = ("E", "B", "G"),
+        cutoff: str = "kh",
+        binning: None | int = 5,
+        threshold: float = 0.025,
+        verbose: bool = True,
+        **integrator_kwargs,
+    ):
         self.references = tuple(references)
         if not self.references or len(set(self.references)) != len(self.references):
             raise ValueError("References must be nonempty and unique.")
@@ -26,34 +36,38 @@ class GEFError:
         self._processed = _ProcessedError(self.raw, self.times, binning, threshold)
 
     @property
-    def processed(self): return self._processed
+    def processed(self):
+        return self._processed
 
     def reprocess(self, binning, threshold):
         self._processed = _ProcessedError(self.raw, self.times, binning, threshold)
         return self
 
-    def _estimate_error(self, bg : BGSystem, spec : GaugeSpec, cutoff : str="kh", **integrator_kwargs):
+    def _estimate_error(
+        self, bg: BGSystem, spec: GaugeSpec, cutoff: str = "kh", **integrator_kwargs
+    ):
         self._log("Estimating GEF error based on mode-by-mode solution...")
 
         FMbM = spec.integrate(bg, n=0, cutoff=cutoff, **integrator_kwargs)
         Fref = self._get_reference_values(bg, spec, cutoff)
 
-        errors = np.minimum( 1e3, np.abs(FMbM[:, :, 0] - Fref) / np.maximum(np.abs(Fref), 1e-20))
+        errors = np.minimum(
+            1e3, np.abs(FMbM[:, :, 0] - Fref) / np.maximum(np.abs(Fref), 1e-20)
+        )
 
         return dict(zip(self.references, errors.T))
 
-    def _get_reference_values(self, bg: BGSystem, spec: GaugeSpec, cutoff : str="kh"):
+    def _get_reference_values(self, bg: BGSystem, spec: GaugeSpec, cutoff: str = "kh"):
         units = bg.units
         try:
             bg.units = False
 
             scale = getattr(bg, cutoff)
-            factor = (np.exp(bg.N) / scale)**4
+            factor = (np.exp(bg.N) / scale) ** 4
 
-            Fref = np.column_stack([
-                getattr(bg, ref) * factor
-                for ref in self.references
-            ])
+            Fref = np.column_stack(
+                [getattr(bg, ref) * factor for ref in self.references]
+            )
 
             # Align the background with the spectrum's time grid
             bl, mask = spec._check_overlap(bg.t)
@@ -86,17 +100,23 @@ class GEFError:
 
         pattern = ["RMS", "final", "maximum"]
 
-        row = [[f"{b.rms[index]:.1%}", f"{b.final[index]:.1%} (t={b.timespan[-1]:.1f})", f"{b.maximum[index]:.1%} (t={b.times[np.argmax(b[index])]:.1f})"] 
-               for index in indices]
+        row = [
+            [
+                f"{b.rms[index]:.1%}",
+                f"{b.final[index]:.1%} (t={b.timespan[-1]:.1f})",
+                f"{b.maximum[index]:.1%} (t={b.times[np.argmax(b[index])]:.1f})",
+            ]
+            for index in indices
+        ]
 
         table = tabulate(row, headers=pattern, showindex=indices, tablefmt="simple")
 
         lines.append(table)
-        
+
         if b.warning is not None:
             lines.append("")
-            lines.append("Warning: "+b.warning)
-            
+            lines.append("Warning: " + b.warning)
+
         return "\n".join(lines)
 
     def print_summary(self):
@@ -105,15 +125,17 @@ class GEFError:
 
 class _ProcessedError(Mapping):
     def __init__(self, raw, t, binning=5, threshold=0.025):
-        is_pos_int = (isinstance(binning, (int, np.integer)) 
-                      and not isinstance(binning, (bool, np.bool_))
-                      and binning > 0)
-        
-        if binning is not None and not is_pos_int:
-                raise ValueError("'binning' must be a positive integer or None.")
+        is_pos_int = (
+            isinstance(binning, (int, np.integer))
+            and not isinstance(binning, (bool, np.bool_))
+            and binning > 0
+        )
 
-        if threshold is not None and not (np.isfinite(threshold) or threshold <0):
-                raise ValueError("'threshold' must be finite and nonnegative.")
+        if binning is not None and not is_pos_int:
+            raise ValueError("'binning' must be a positive integer or None.")
+
+        if threshold is not None and not (np.isfinite(threshold) or threshold < 0):
+            raise ValueError("'threshold' must be finite and nonnegative.")
 
         self.binning = binning
         self.threshold = threshold
@@ -137,24 +159,29 @@ class _ProcessedError(Mapping):
             self.failed_references = ()
             first = 0
         else:
-            crossings = {name: np.flatnonzero(err < threshold) for name, err in errors.items()}
+            crossings = {
+                name: np.flatnonzero(err < threshold) for name, err in errors.items()
+            }
 
-            self.failed_references = tuple(name for name, ind in crossings.items() if len(ind) == 0)
+            self.failed_references = tuple(
+                name for name, ind in crossings.items() if len(ind) == 0
+            )
 
             self.threshold_reached = not self.failed_references
 
-            first = (max(ind[0] for ind in crossings.values()) if self.threshold_reached else 0)
+            first = (
+                max(ind[0] for ind in crossings.values())
+                if self.threshold_reached
+                else 0
+            )
 
             if not self.threshold_reached:
-                self.warning = (
-                    f"Initial-error threshold ({threshold:.1%}) not reached for {', '.join(self.failed_references)}. Estimated errors are likely unreliable."
-                )
+                self.warning = f"Initial-error threshold ({threshold:.1%}) not reached for {', '.join(self.failed_references)}. Estimated errors are likely unreliable."
 
         self._errors = {name: err[first:] for name, err in errors.items()}
         self.starts = starts[first:]
         self.stops = stops[first:]
         self.n_bins = len(starts)
-
 
     @staticmethod
     def _bin_errors(raw, nt, binning):
@@ -166,7 +193,9 @@ class _ProcessedError(Mapping):
         starts = np.r_[0, stops[:-1]]
 
         errors = {
-            name: np.array([err[start:stop].mean() for start, stop in zip(starts, stops)])
+            name: np.array(
+                [err[start:stop].mean() for start, stop in zip(starts, stops)]
+            )
             for name, err in raw.items()
         }
 
@@ -186,23 +215,30 @@ class _ProcessedError(Mapping):
     # Coordinates
 
     @property
-    def times(self): return (self._t[self.starts] + self._t[self.stops - 1]) / 2
+    def times(self):
+        return (self._t[self.starts] + self._t[self.stops - 1]) / 2
 
     # Statistics
     @property
-    def rms(self): return {name: np.sqrt(np.mean(err**2)) for name, err in self.items()}
+    def rms(self):
+        return {name: np.sqrt(np.mean(err**2)) for name, err in self.items()}
 
     @property
-    def maximum(self): return {name: np.max(err) for name, err in self.items()}
+    def maximum(self):
+        return {name: np.max(err) for name, err in self.items()}
 
     @property
-    def minimum(self): return {name: np.min(err) for name, err in self.items()}
+    def minimum(self):
+        return {name: np.min(err) for name, err in self.items()}
 
     @property
-    def initial(self): return {name: err[0] for name, err in self.items()}
+    def initial(self):
+        return {name: err[0] for name, err in self.items()}
 
     @property
-    def final(self): return {name: err[-1] for name, err in self.items()}
+    def final(self):
+        return {name: err[-1] for name, err in self.items()}
 
     @property
-    def timespan(self): return (self._t[self.starts[0]], self._t[self.stops[-1]-1])
+    def timespan(self):
+        return (self._t[self.starts[0]], self._t[self.stops[-1] - 1])

@@ -1,18 +1,18 @@
+from collections.abc import Iterable
+from types import NoneType
+
 import numpy as np
-from scipy.interpolate import CubicSpline, PchipInterpolator
 from scipy.integrate import solve_ivp, trapezoid
+from scipy.interpolate import CubicSpline, PchipInterpolator
 
 from geff._docs.docs_pt import DOCS
-from geff.mbm import GaugeSpec
 from geff.bgtypes import BGSystem, Constant
-
-from typing import Tuple, Iterable
-from types import NoneType
+from geff.mbm import GaugeSpec
 
 __doc__ = DOCS["module"]
 
 
-def _pm(x : float) -> str:
+def _pm(x: float) -> str:
     """Helicity label '+' or '-'."""
     return "+" if x > 0 else "-"
 
@@ -38,7 +38,13 @@ class GaugeModeInterpolator:
     $p\,\eta$ for $p\,\eta\sim10^{28}$.
     """
 
-    def __init__(self, spec : GaugeSpec, H : np.ndarray, helicities : Iterable[int]=(1, -1), min_dlnp : float=0.02):
+    def __init__(
+        self,
+        spec: GaugeSpec,
+        H: np.ndarray,
+        helicities: Iterable[int] = (1, -1),
+        min_dlnp: float = 0.02,
+    ):
         r"""
         Prepare the interpolation.
 
@@ -69,13 +75,13 @@ class GaugeModeInterpolator:
         self.pmin = float(p.min())
         self.N = N
 
-        H = np.asarray(H, dtype=float)*np.ones_like(N)
+        H = np.asarray(H, dtype=float) * np.ones_like(N)
         # log(aH), made non-decreasing for the inversion p = aH
         self._lnaH = np.maximum.accumulate(N + np.log(H))
         # |eta(N)| = int_N^{N_end} e^{-N'}/H dN' + e^{-N_end}/H_end, exact for e^{-N} on each interval
         e = np.exp(-N)
-        seg = (e[:-1] - e[1:])/(0.5*(H[1:] + H[:-1]))
-        self.eta = np.concatenate([np.cumsum(seg[::-1])[::-1], [0.0]]) + e[-1]/H[-1]
+        seg = (e[:-1] - e[1:]) / (0.5 * (H[1:] + H[:-1]))
+        self.eta = np.concatenate([np.cumsum(seg[::-1])[::-1], [0.0]]) + e[-1] / H[-1]
         self._leta = np.log(self.eta)
 
         self._coef = {}
@@ -84,42 +90,55 @@ class GaugeModeInterpolator:
             A = np.asarray(spec["A" + sfx])[self._idx]
             dA = np.asarray(spec["dA" + sfx])[self._idx]
             fac = self._reference_factor(self.lp, A)
-            At, dAt = A*fac, dA*fac
-            self._coef[h] = [PchipInterpolator(self.lp, y, axis=0).c         # shape (4, n_p - 1, n_N)
-                             for y in (np.log(np.abs(At)), np.unwrap(np.angle(At), axis=0),
-                                       np.log(np.abs(dAt)), np.unwrap(np.angle(dAt), axis=0))]
-        return
+            At, dAt = A * fac, dA * fac
+            self._coef[h] = [
+                PchipInterpolator(self.lp, y, axis=0).c  # shape (4, n_p - 1, n_N)
+                for y in (
+                    np.log(np.abs(At)),
+                    np.unwrap(np.angle(At), axis=0),
+                    np.log(np.abs(dAt)),
+                    np.unwrap(np.angle(dAt), axis=0),
+                )
+            ]
 
-    def reference_time(self, logp : np.ndarray) -> np.ndarray:
+    def reference_time(self, logp: np.ndarray) -> np.ndarray:
         r"""$e$-folds of horizon crossing $p = aH$ (the last time for modes that never cross)."""
         return np.interp(logp, self._lnaH, self.N, right=self.N[-1])
 
-    def _eta_at(self, Nq : np.ndarray) -> np.ndarray:
+    def _eta_at(self, Nq: np.ndarray) -> np.ndarray:
         return np.exp(np.interp(Nq, self.N, self._leta))
 
-    def _rotation(self, logp : np.ndarray, cols : slice=slice(None)) -> np.ndarray:
+    def _rotation(self, logp: np.ndarray, cols: slice = slice(None)) -> np.ndarray:
         r"""$e^{ip[\eta(s)-\eta(s_{\rm ref})]}$ for momenta `logp` and the time columns `cols`, shape (m, n_cols)."""
         eta = self.eta[cols]
-        return np.exp(1j*np.exp(logp)[:, None]*(self._eta_at(self.reference_time(logp))[:, None] - eta[None, :]))
+        return np.exp(
+            1j
+            * np.exp(logp)[:, None]
+            * (self._eta_at(self.reference_time(logp))[:, None] - eta[None, :])
+        )
 
-    def _reference_factor(self, logp : np.ndarray, A : np.ndarray) -> np.ndarray:
+    def _reference_factor(self, logp: np.ndarray, A: np.ndarray) -> np.ndarray:
         r"""$e^{-i\varphi_{\rm ref}}\,e^{ip[\eta(s)-\eta(s_{\rm ref})]}$ for the grid modes $A$ (shape (m, n_N))."""
         Nr = self.reference_time(logp)
         j1 = np.clip(np.searchsorted(self.N, Nr), 1, len(self.N) - 1)
         j0 = j1 - 1
-        w = (Nr - self.N[j0])/(self.N[j1] - self.N[j0])
+        w = (Nr - self.N[j0]) / (self.N[j1] - self.N[j0])
         r = np.arange(len(logp))
         a0, a1 = A[r, j0], A[r, j1]
-        phref = np.angle(a0) + w*np.angle(a1*np.conj(a0))       # phase unwrapped locally in time
-        return np.exp(-1j*phref)[:, None]*self._rotation(logp)
+        phref = np.angle(a0) + w * np.angle(
+            a1 * np.conj(a0)
+        )  # phase unwrapped locally in time
+        return np.exp(-1j * phref)[:, None] * self._rotation(logp)
 
-    def _ppoly(self, c : np.ndarray, logp : np.ndarray, cols : slice) -> np.ndarray:
+    def _ppoly(self, c: np.ndarray, logp: np.ndarray, cols: slice) -> np.ndarray:
         i = np.clip(np.searchsorted(self.lp, logp) - 1, 0, len(self.lp) - 2)
         x = (logp - self.lp[i])[:, None]
         cc = c[:, i, cols]
-        return ((cc[0]*x + cc[1])*x + cc[2])*x + cc[3]
+        return ((cc[0] * x + cc[1]) * x + cc[2]) * x + cc[3]
 
-    def __call__(self, h : int, logp : np.ndarray, cols : slice=slice(None)) -> Tuple[np.ndarray, np.ndarray]:
+    def __call__(
+        self, h: int, logp: np.ndarray, cols: slice = slice(None)
+    ) -> tuple[np.ndarray, np.ndarray]:
         r"""
         Mode functions at the momenta $p = e^{\rm logp}$.
 
@@ -141,8 +160,14 @@ class GaugeModeInterpolator:
         """
         lm, ph, dlm, dph = self._coef[h]
         back = np.conj(self._rotation(logp, cols))
-        A = np.exp(self._ppoly(lm, logp, cols) + 1j*self._ppoly(ph, logp, cols))*back
-        dA = np.exp(self._ppoly(dlm, logp, cols) + 1j*self._ppoly(dph, logp, cols))*back
+        A = (
+            np.exp(self._ppoly(lm, logp, cols) + 1j * self._ppoly(ph, logp, cols))
+            * back
+        )
+        dA = (
+            np.exp(self._ppoly(dlm, logp, cols) + 1j * self._ppoly(dph, logp, cols))
+            * back
+        )
         return A, dA
 
 
@@ -155,7 +180,8 @@ class PowSpecT:
 
     Results are internally computed using numerical units, but are returned in physical units.
     """
-    def __init__(self, insys : BGSystem):
+
+    def __init__(self, insys: BGSystem):
         """
         Initialise the class from a GEF solution.
 
@@ -164,29 +190,29 @@ class PowSpecT:
         insys : BGSystem
             the GEF solution.
         """
-        #Set GEF results to Hubble units.
+        # Set GEF results to Hubble units.
         sys = BGSystem.from_system(insys, True)
         sys.units = False
 
-        #import the background evolution
+        # import the background evolution
         N = sys.N.value
         a = np.exp(N)
         H = sys.H.value
 
         self._omega = sys.omega
 
-        #Set the range of modes
-        self.maxk = max(a*H)
+        # Set the range of modes
+        self.maxk = max(a * H)
         self.mink = 1e4
 
-        #Define Useful quantities
+        # Define Useful quantities
 
         self._t = sys.t.value
         self._N = N
         self._H = H
-        self._xi= sys.xi.value
+        self._xi = sys.xi.value
 
-        #define interpolated quantities as needed
+        # define interpolated quantities as needed
         self._af = CubicSpline(self._t, a)
         if isinstance(self._H, Constant):
             self._Hf = lambda t: self._H
@@ -195,16 +221,26 @@ class PowSpecT:
         self._HN = CubicSpline(self._N, self._H)
         self._khN = CubicSpline(N, sys.kh)
 
-        #Obtain eta as a functio of time for phases
-        def deta(t, y): return 1/self._af(t)
+        # Obtain eta as a functio of time for phases
+        def deta(t, y):
+            return 1 / self._af(t)
 
-        soleta = solve_ivp(deta, [min(self._t), max(self._t)], np.array([0]), t_eval=self._t)
+        soleta = solve_ivp(
+            deta, [min(self._t), max(self._t)], np.array([0]), t_eval=self._t
+        )
 
-        self._etaf = CubicSpline(self._t, soleta.y[0,:])
+        self._etaf = CubicSpline(self._t, soleta.y[0, :])
 
-    def compute_pt(self, nmodes : int, spec : GaugeSpec, FastGW : bool=True,
-                    atols : tuple[float, float]=(1e-3,1e-20), rtols : tuple[float, float]=(1e-4,1e-4), momgrid : int=100,
-                    k : np.ndarray|NoneType=None) -> tuple[np.ndarray,dict]:
+    def compute_pt(
+        self,
+        nmodes: int,
+        spec: GaugeSpec,
+        FastGW: bool = True,
+        atols: tuple[float, float] = (1e-3, 1e-20),
+        rtols: tuple[float, float] = (1e-4, 1e-4),
+        momgrid: int = 100,
+        k: np.ndarray | NoneType = None,
+    ) -> tuple[np.ndarray, dict]:
         r"""
         Compute the full tensor power spectrum.
 
@@ -245,15 +281,15 @@ class PowSpecT:
         """
 
         if k is None:
-            k = np.logspace(np.log10(self.mink), np.log10(10*self.maxk), nmodes)
+            k = np.logspace(np.log10(self.mink), np.log10(10 * self.maxk), nmodes)
         else:
-            k = np.atleast_1d(np.asarray(k, dtype=float))/self._omega
+            k = np.atleast_1d(np.asarray(k, dtype=float)) / self._omega
         ks, tstarts = self._find_tinit_bd(k, mode="k")
 
         Ngrid = np.asarray(spec["N"])
         tgrid = np.asarray(spec["t"])
 
-        indend = int(np.argmin(abs(Ngrid-max(self._N))))
+        indend = int(np.argmin(abs(Ngrid - max(self._N))))
 
         sign = 1 if np.sign(self._xi[0]) >= 0 else -1
         if FastGW:
@@ -262,7 +298,9 @@ class PowSpecT:
             # (-,+) equals (+,-) (exchange p <-> q, B -> -B on a symmetric grid) and is not recomputed
             channels = [(1, 1), (1, -1), (-1, -1)]
 
-        modes = GaugeModeInterpolator(spec, self._HN(Ngrid), helicities={h for c in channels for h in c})
+        modes = GaugeModeInterpolator(
+            spec, self._HN(Ngrid), helicities={h for c in channels for h in c}
+        )
 
         indkeys = [f"ind{g},{mu}" for g in ("+", "-") for mu in ("++", "+-", "--")]
         PT = {key: np.zeros(len(ks)) for key in ["tot", "vac"] + indkeys}
@@ -270,24 +308,37 @@ class PowSpecT:
         for i, k in enumerate(ks):
             tstart = tstarts[i]
 
-            if k > 10**(5/2)*self.maxk:
+            if k > 10 ** (5 / 2) * self.maxk:
                 continue
 
-            uk, _ = self.compute_homogeneous(k, tstart, tgrid, atol=atols[0], rtol=rtols[0])
-            Green = self.compute_green(k, uk, tstart, tgrid, indend, atol=atols[1], rtol=rtols[1])
+            uk, _ = self.compute_homogeneous(
+                k, tstart, tgrid, atol=atols[0], rtol=rtols[0]
+            )
+            Green = self.compute_green(
+                k, uk, tstart, tgrid, indend, atol=atols[1], rtol=rtols[1]
+            )
 
             PT["vac"][i] = self.compute_ptvac(k, uk[indend])
 
             Pind = self.compute_ptind(k, indend, Green, modes, Ngrid, channels, momgrid)
             for (lgrav, l1, l2), val in Pind.items():
-                PT[f"ind{_pm(lgrav)},{_pm(l1)}{_pm(l2)}"][i] += val if l1 == l2 else 2*val
+                PT[f"ind{_pm(lgrav)},{_pm(l1)}{_pm(l2)}"][i] += (
+                    val if l1 == l2 else 2 * val
+                )
 
-        PT["tot"] = PT["vac"] + 0.5*sum(PT[key] for key in indkeys)
+        PT["tot"] = PT["vac"] + 0.5 * sum(PT[key] for key in indkeys)
 
-        #this returns k with units restored. Needs to be matched by omega_GW
-        return ks*self._omega, PT
+        # this returns k with units restored. Needs to be matched by omega_GW
+        return ks * self._omega, PT
 
-    def compute_homogeneous(self, k : float, tvac : float, teval : np.ndarray|NoneType, atol : float=1e-3, rtol : float=1e-4) -> tuple[np.ndarray, np.ndarray]:
+    def compute_homogeneous(
+        self,
+        k: float,
+        tvac: float,
+        teval: np.ndarray | NoneType,
+        atol: float = 1e-3,
+        rtol: float = 1e-4,
+    ) -> tuple[np.ndarray, np.ndarray]:
         r"""
         Compute the evolution of a vacuum mode starting from Bunch&ndash;Davies vacuum.
 
@@ -315,39 +366,53 @@ class PowSpecT:
             the derivative of the vacuum tensor modes, $a\sqrt{2/k}\dot{u}(t, k)$
         """
 
-        if teval is None or len(teval)==0:
+        if teval is None or len(teval) == 0:
             teval = self._t
         tend = max(teval)
 
-        #conformal time needed for relative phases
+        # conformal time needed for relative phases
         eta = self._etaf(teval)
 
         istart = 0
-        while teval[istart]<tvac:
-            istart+=1
+        while teval[istart] < tvac:
+            istart += 1
 
-        #define the ODE for the GW modes
-        def ode(t, y): return self.tensor_mode_eq( y, k, self._Hf(t), self._af(t) )
+        # define the ODE for the GW modes
+        def ode(t, y):
+            return self.tensor_mode_eq(y, k, self._Hf(t), self._af(t))
 
-        #Initialise the modes in Bunch Davies
-        Zini = np.array([1, -10**(-5/2), 0, -1])
+        # Initialise the modes in Bunch Davies
+        Zini = np.array([1, -(10 ** (-5 / 2)), 0, -1])
 
-        sol = solve_ivp(ode, [tvac, tend], Zini, t_eval=teval[istart:], method="RK45", atol=atol, rtol=rtol)
-        if not(sol.success):
+        sol = solve_ivp(
+            ode,
+            [tvac, tend],
+            Zini,
+            t_eval=teval[istart:],
+            method="RK45",
+            atol=atol,
+            rtol=rtol,
+        )
+        if not (sol.success):
             print("Something went wrong")
 
-        #the mode was in vacuum before tvac
-        vac = list( np.exp(-1j*eta[:istart]*k) )
-        dvac = list( -1j*np.exp(-1j*eta[:istart]*k) )
+        # the mode was in vacuum before tvac
+        vac = list(np.exp(-1j * eta[:istart] * k))
+        dvac = list(-1j * np.exp(-1j * eta[:istart] * k))
 
-        #Create an array tracking a modes evolution from Bunch Davies to late times. Ensure equal length arrays for every mode k
-        uk = np.array( vac + list( (sol.y[0,:] + 1j*sol.y[2,:])*np.exp(-1j*k*eta[istart]) ) )/self._af(teval)
-        duk = np.array( dvac + list( (sol.y[1,:] + 1j*sol.y[3,:])*np.exp(-1j*k*eta[istart]) ) )/self._af(teval)
+        # Create an array tracking a modes evolution from Bunch Davies to late times. Ensure equal length arrays for every mode k
+        uk = np.array(
+            vac + list((sol.y[0, :] + 1j * sol.y[2, :]) * np.exp(-1j * k * eta[istart]))
+        ) / self._af(teval)
+        duk = np.array(
+            dvac
+            + list((sol.y[1, :] + 1j * sol.y[3, :]) * np.exp(-1j * k * eta[istart]))
+        ) / self._af(teval)
 
         return uk, duk
 
     @staticmethod
-    def tensor_mode_eq(y : np.ndarray, k : float, H : float, a : float) -> np.ndarray:
+    def tensor_mode_eq(y: np.ndarray, k: float, H: float, a: float) -> np.ndarray:
         r"""
         Mode equation for vacuum tensor modes.
 
@@ -371,17 +436,26 @@ class PowSpecT:
         """
         dydt = np.zeros(y.shape)
 
-        #real
-        dydt[0] = (H*y[0] + k/a*y[1])
-        dydt[1] = ( -H*y[1] - k/a*y[0] )
+        # real
+        dydt[0] = H * y[0] + k / a * y[1]
+        dydt[1] = -H * y[1] - k / a * y[0]
 
-        #imaginary
-        dydt[2] = (H*y[2] + k/a*y[3])
-        dydt[3] = ( -H*y[3] - k/a*y[2] )
+        # imaginary
+        dydt[2] = H * y[2] + k / a * y[3]
+        dydt[3] = -H * y[3] - k / a * y[2]
 
         return dydt
 
-    def compute_green(self, k : float, uk : np.ndarray, tvac : float, teval : np.ndarray|NoneType, ind : int, atol : float=1e-30, rtol : float=1e-4) -> np.ndarray:
+    def compute_green(
+        self,
+        k: float,
+        uk: np.ndarray,
+        tvac: float,
+        teval: np.ndarray | NoneType,
+        ind: int,
+        atol: float = 1e-30,
+        rtol: float = 1e-4,
+    ) -> np.ndarray:
         r"""
         Compute the evolution of the Green function $G_k(t',t)$ for fixed $t'$.
 
@@ -410,31 +484,41 @@ class PowSpecT:
         GreenN : NDArray
             the Green function $-k G_k(t', t)$
         """
-        if teval is None or len(teval)==0:
+        if teval is None or len(teval) == 0:
             teval = self._t
 
         istart = 0
-        while teval[istart]<tvac:
-            istart+=1
+        while teval[istart] < tvac:
+            istart += 1
 
         # G(k, t, t) = 0 by definition
         Aini = np.array([0, 1])
 
-
         # Solve the EoM for G backwards in time starting from G(k, t, t)
-        def Aode(t, y): return -self.green_ode(y, k, self._Hf(-t), self._af(-t))
-        solA = solve_ivp(Aode, [-teval[ind], -tvac], Aini, t_eval=-teval[istart:ind+1][::-1],
-                         method="RK45", atol=atol, rtol=rtol)
+        def Aode(t, y):
+            return -self.green_ode(y, k, self._Hf(-t), self._af(-t))
 
-        #For numerical stability, only solve the EoM for the Green function until t' = tvac. Afterwards, compute it directly from the vacuum modes.
+        solA = solve_ivp(
+            Aode,
+            [-teval[ind], -tvac],
+            Aini,
+            t_eval=-teval[istart : ind + 1][::-1],
+            method="RK45",
+            atol=atol,
+            rtol=rtol,
+        )
+
+        # For numerical stability, only solve the EoM for the Green function until t' = tvac. Afterwards, compute it directly from the vacuum modes.
         GreenN = np.zeros(teval.shape)
-        GreenN[istart:ind+1] = solA.y[0,:][::-1]
-        GreenN[:istart] = ( (uk[ind].conjugate()*uk).imag*self._af(teval)**2 )[:istart]
+        GreenN[istart : ind + 1] = solA.y[0, :][::-1]
+        GreenN[:istart] = ((uk[ind].conjugate() * uk).imag * self._af(teval) ** 2)[
+            :istart
+        ]
 
         return GreenN
 
     @staticmethod
-    def green_ode(y : np.ndarray, k : float, H : float, a : float) -> np.ndarray:
+    def green_ode(y: np.ndarray, k: float, H: float, a: float) -> np.ndarray:
         r"""
         Evolve the re-scaled Green function for tensor modes in time.
 
@@ -463,12 +547,13 @@ class PowSpecT:
 
         """
         dydt = np.zeros(y.shape)
-        dydt[0] =(2*H*y[0] + k/a*y[1])
-        dydt[1] = -k/a*y[0]
+        dydt[0] = 2 * H * y[0] + k / a * y[1]
+        dydt[1] = -k / a * y[0]
         return dydt
 
-
-    def _find_tinit_bd(self, init : np.ndarray, mode : str="k") -> tuple[np.ndarray, np.ndarray]:
+    def _find_tinit_bd(
+        self, init: np.ndarray, mode: str = "k"
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         Determines the pair of $k$ and $t$ satisfying $k = 10^(5/2)a(t)H(t)$.
 
@@ -494,34 +579,44 @@ class PowSpecT:
             if `mode` is not 't, 'k' or 'N'
         """
 
-        pwr = 5/2
+        pwr = 5 / 2
 
         t = self._t
-        def logkH(t): return np.log(self._af(t)*self._Hf(t))
-        if mode=="t":
+
+        def logkH(t):
+            return np.log(self._af(t) * self._Hf(t))
+
+        if mode == "t":
             tstart = init
             logks = logkH(tstart)
-            ks = 10**(pwr)*np.exp(logks)
+            ks = 10 ** (pwr) * np.exp(logks)
 
-        elif mode=="k":
+        elif mode == "k":
             ks = init
 
             tstart = []
             for k in ks:
-                ttmp  = self._t[min(np.searchsorted(10**(pwr)*np.exp(logkH(self._t)), k, "right"), len(self._t)-1)]
+                ttmp = self._t[
+                    min(
+                        np.searchsorted(
+                            10 ** (pwr) * np.exp(logkH(self._t)), k, "right"
+                        ),
+                        len(self._t) - 1,
+                    )
+                ]
                 tstart.append(ttmp)
             tstart = np.array(tstart)
 
-        elif mode=="N":
+        elif mode == "N":
             tstart = CubicSpline(self._N, t)(init)
-            ks = 10**pwr*np.exp(logkH(tstart))
+            ks = 10**pwr * np.exp(logkH(tstart))
 
         else:
             raise KeyError("'mode' must be 't', 'k' or 'N'")
 
         return ks, tstart
 
-    def compute_ptvac(self, k : np.ndarray, uk : np.ndarray) -> np.ndarray:
+    def compute_ptvac(self, k: np.ndarray, uk: np.ndarray) -> np.ndarray:
         r"""
         Compute the vacuum power spectrum, $\mathcal{P}_{T,\lambda}^{\mathrm{vac}}(t,k)$.
 
@@ -537,11 +632,19 @@ class PowSpecT:
         PTvac : NDArray
             the vacuum tensor power spectrum
         """
-        PTvac = 2*(k*self._omega)**2/( np.pi**2 ) * abs(uk)**2
+        PTvac = 2 * (k * self._omega) ** 2 / (np.pi**2) * abs(uk) ** 2
         return PTvac
 
-    def compute_ptind(self, k : float, ind : int, GreenN : np.ndarray, modes : GaugeModeInterpolator, Ngrid : np.ndarray,
-                      channels : Iterable[tuple[int, int]]=((1, 1), (1, -1), (-1, 1), (-1, -1)), momgrid : int=100) -> dict:
+    def compute_ptind(
+        self,
+        k: float,
+        ind: int,
+        GreenN: np.ndarray,
+        modes: GaugeModeInterpolator,
+        Ngrid: np.ndarray,
+        channels: Iterable[tuple[int, int]] = ((1, 1), (1, -1), (-1, 1), (-1, -1)),
+        momgrid: int = 100,
+    ) -> dict:
         r"""
         Compute the gauge-field induced power spectrum, $\mathcal{P}_{T,\lambda}^{\mathrm{ind}}(t,k)$, by channel.
 
@@ -583,8 +686,8 @@ class PowSpecT:
         """
         kh = self._khN(Ngrid)
         khmax = np.maximum.accumulate(kh)
-        cutUV = kh[ind]/k
-        cutIR = modes.pmin/k
+        cutUV = kh[ind] / k
+        cutIR = modes.pmin / k
 
         out = {(lgrav, l1, l2): 0.0 for lgrav in (1, -1) for (l1, l2) in channels}
 
@@ -597,9 +700,9 @@ class PowSpecT:
         n = ind + 1
         wN = np.zeros(len(Ngrid))
         dN = np.diff(Ngrid[:n])
-        wN[:n-1] += dN/2
-        wN[1:n] += dN/2
-        Gw = GreenN*wN/(np.exp(3*Ngrid)*self._HN(Ngrid))
+        wN[: n - 1] += dN / 2
+        wN[1:n] += dN / 2
+        Gw = GreenN * wN / (np.exp(3 * Ngrid) * self._HN(Ngrid))
 
         xg, wg = np.polynomial.legendre.leggauss(momgrid)
         helicities = {h for c in channels for h in c}
@@ -610,31 +713,34 @@ class PowSpecT:
             Bmax = min(0.5, A - cutIR, cutUV - A)
             if Bmax <= 0:
                 continue
-            B, wB = Bmax*xg, Bmax*wg
-            logp, logq = np.log(k*(A+B)), np.log(k*(A-B))
+            B, wB = Bmax * xg, Bmax * wg
+            logp, logq = np.log(k * (A + B)), np.log(k * (A - B))
 
             # max(p, q) >= kA: no pair of this row is active before k_h(s) reaches kA
-            n0 = min(int(np.searchsorted(khmax, k*A)), ind)
-            cols = slice(n0, ind+1)
-            mask = (np.maximum(A+B, A-B)[:, None]*k < kh[None, cols])
+            n0 = min(int(np.searchsorted(khmax, k * A)), ind)
+            cols = slice(n0, ind + 1)
+            mask = np.maximum(A + B, A - B)[:, None] * k < kh[None, cols]
 
             Ap, Aq = {}, {}
             for h in helicities:
                 Ap[h] = modes(h, logp, cols)
                 Aq[h] = modes(h, logq, cols)
 
-            cp = (1 + 4*A*B)/(2*(A+B))
-            cq = (1 - 4*A*B)/(2*(A-B))
-            jac = (A**2 - B**2)**2
+            cp = (1 + 4 * A * B) / (2 * (A + B))
+            cq = (1 - 4 * A * B) / (2 * (A - B))
+            jac = (A**2 - B**2) ** 2
 
-            for (l1, l2) in channels:
+            for l1, l2 in channels:
                 A1, dA1 = Ap[l1]
                 A2, dA2 = Aq[l2]
-                J = np.sum(np.where(mask, dA1*dA2 + l1*l2*A1*A2, 0)*Gw[None, cols], axis=1)
-                J2 = jac*np.abs(J)**2
+                J = np.sum(
+                    np.where(mask, dA1 * dA2 + l1 * l2 * A1 * A2, 0) * Gw[None, cols],
+                    axis=1,
+                )
+                J2 = jac * np.abs(J) ** 2
                 for lgrav in (1, -1):
-                    pol = (1 + lgrav*l1*cp)**2*(1 + lgrav*l2*cq)**2
-                    acc[(lgrav, l1, l2)][iA] = np.sum(wB*pol*J2)
+                    pol = (1 + lgrav * l1 * cp) ** 2 * (1 + lgrav * l2 * cq) ** 2
+                    acc[(lgrav, l1, l2)][iA] = np.sum(wB * pol * J2)
 
-        pref = k**6*self._omega**4/(16*np.pi**4)
-        return {key: pref*trapezoid(v*np.exp(us), us) for key, v in acc.items()}
+        pref = k**6 * self._omega**4 / (16 * np.pi**4)
+        return {key: pref * trapezoid(v * np.exp(us), us) for key, v in acc.items()}

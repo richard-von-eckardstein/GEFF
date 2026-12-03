@@ -1,5 +1,5 @@
-DOCS ={
-    "module":r"""
+DOCS = {
+    "module": r"""
         $\newcommand{\bm}[1]{\boldsymbol{#1}}$
 
         This module is designed to compute the tensor power spectrum from a GEF result.

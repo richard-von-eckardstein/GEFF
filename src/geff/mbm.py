@@ -1,19 +1,19 @@
-import os
+from collections.abc import Callable
+from types import NoneType
+from typing import ClassVar
+
 import numpy as np
 import pandas as pd
+from scipy.integrate import quad, simpson, solve_ivp
 from scipy.interpolate import CubicSpline, PchipInterpolator
-from scipy.integrate import solve_ivp
-from scipy.integrate import quad, simpson
-from .bgtypes import Variable, Constant, Func, BGSystem
-from .utility.mode  import mode_equation_classic, bd_classic, approximate_conformal_time
-from _collections_abc import Callable
-from typing import ClassVar
-from types import NoneType
-from ._docs import generate_docs, docs_mbm
+
+from ._docs import docs_mbm, generate_docs
+from .bgtypes import BGSystem, Constant, Func, Variable
+from .utility.mode import approximate_conformal_time, bd_classic, mode_equation_classic
 
 
 class GaugeSpec(dict):
-    def __init__(self, in_dict : dict):
+    def __init__(self, in_dict: dict):
         """
         Initialise the spectrum from a dictionary.
 
@@ -31,28 +31,28 @@ class GaugeSpec(dict):
             `in_dict['X']).shape != (len(in_dict['k']),len(in_dict['t']))` for `'X'` in `['Ap', 'dAp', 'Am', 'dAm']`.
         """
         for key in ["t", "N", "k", "Ap", "dAp", "Am", "dAm"]:
-            if key not in in_dict.keys():
+            if key not in in_dict:
                 raise KeyError(f"Missing key: {key}")
-            
-        if not(len(in_dict["t"]) == len(in_dict["N"])):
+
+        if not (len(in_dict["t"]) == len(in_dict["N"])):
             raise ValueError("The length of 't' needs to match the length of 'N'")
-        
+
         shape = (len(in_dict["k"]), len(in_dict["t"]))
         for key in ["Ap", "dAp", "Am", "dAm"]:
-            if not( in_dict[key].shape == shape):
-                raise ValueError(f"The shape of {key} needs to be {shape}") 
-        
+            if not (in_dict[key].shape == shape):
+                raise ValueError(f"The shape of {key} needs to be {shape}")
+
         super().__init__(in_dict)
 
     @classmethod
-    def read_spec(cls, path : str, format="new"):
+    def read_spec(cls, path: str, format="new"):
         """
         Initialise the class from a file.
 
         Parameters
         ----------
         path : str
-            path to the data 
+            path to the data
 
         Returns
         -------
@@ -63,36 +63,45 @@ class GaugeSpec(dict):
             input_df = pd.read_table(path, sep=",")
             dataAp = input_df.values
 
-            x = np.arange(3,dataAp.shape[1], 4)
-            
-            t = np.asarray(dataAp[1:,1], dtype=float)
-            N = np.asarray(dataAp[1:,2], dtype=float)
-            logk = np.array([(complex(dataAp[0,y])).real for y in x])
-            Ap = np.array([[complex(dataAp[i+1,y]) for i in range(len(N))] for y in x])
-            dAp = np.array([[complex(dataAp[i+1,y+1]) for i in range(len(N))] for y in x])
-            Am = np.array([[complex(dataAp[i+1,y+2]) for i in range(len(N))] for y in x])
-            dAm = np.array([[complex(dataAp[i+1,y+3]) for i in range(len(N))] for y in x])
+            x = np.arange(3, dataAp.shape[1], 4)
+
+            t = np.asarray(dataAp[1:, 1], dtype=float)
+            N = np.asarray(dataAp[1:, 2], dtype=float)
+            logk = np.array([(complex(dataAp[0, y])).real for y in x])
+            Ap = np.array(
+                [[complex(dataAp[i + 1, y]) for i in range(len(N))] for y in x]
+            )
+            dAp = np.array(
+                [[complex(dataAp[i + 1, y + 1]) for i in range(len(N))] for y in x]
+            )
+            Am = np.array(
+                [[complex(dataAp[i + 1, y + 2]) for i in range(len(N))] for y in x]
+            )
+            dAm = np.array(
+                [[complex(dataAp[i + 1, y + 3]) for i in range(len(N))] for y in x]
+            )
 
             k = 10**logk
 
-            return cls({"t":t, "N":N, "k":k,
-                            "Ap":Ap, "dAp":dAp, "Am":Am, "dAm":dAm})
+            return cls(
+                {"t": t, "N": N, "k": k, "Ap": Ap, "dAp": dAp, "Am": Am, "dAm": dAm}
+            )
         else:
             with np.load(path, allow_pickle=False) as data:
                 return cls(dict(data))
-    
-    def save_spec(self, path : str):
+
+    def save_spec(self, path: str):
         """
         Store the spectrum in a file.
 
         Parameters
         ----------
         path : str
-            path to the data 
+            path to the data
         """
         with open(path, "wb") as f:
             np.savez_compressed(f, **self)
-        
+
     def get_dim(self) -> dict:
         """
         Get the number of time coordinates and momenta stored in the spectrum.
@@ -102,9 +111,9 @@ class GaugeSpec(dict):
         dict
             a dictionary encoding the spectrum's shape
         """
-        return {"kdim":len(self["k"]), "tdim":len(self["t"])}
-    
-    def tslice(self, ind : int) -> dict:
+        return {"kdim": len(self["k"]), "tdim": len(self["t"])}
+
+    def tslice(self, ind: int) -> dict:
         """
         Evaluate the spectrum at time `self['t'][ind]`.
 
@@ -123,13 +132,13 @@ class GaugeSpec(dict):
         for key in self.keys():
             if key in ["N", "t", "cut"]:
                 spec_slice[key] = self[key][ind]
-            elif key=="k":
+            elif key == "k":
                 spec_slice[key] = self[key]
             else:
-                spec_slice[key] = self[key][:,ind]
+                spec_slice[key] = self[key][:, ind]
         return SpecSlice(spec_slice)
-    
-    def kslice(self, ind : int) -> dict:
+
+    def kslice(self, ind: int) -> dict:
         """
         Obtain the time evolution for the momentum `self['k'][ind]`.
 
@@ -141,20 +150,22 @@ class GaugeSpec(dict):
         Returns
         -------
         spec_slice : dict
-            a dictionary with keys like `self`  
+            a dictionary with keys like `self`
         """
 
         spec_slice = {}
         for key in self.keys():
             if key in ["N", "t", "cut"]:
                 spec_slice[key] = self[key]
-            elif key=="k":
+            elif key == "k":
                 spec_slice[key] = self[key][ind]
             else:
-                spec_slice[key] = self[key][ind,:]
+                spec_slice[key] = self[key][ind, :]
         return spec_slice
-    
-    def integrate(self, BG : BGSystem, n : int=0, cutoff="kh", **IntegratorKwargs) -> np.ndarray:
+
+    def integrate(
+        self, BG: BGSystem, n: int = 0, cutoff="kh", **IntegratorKwargs
+    ) -> np.ndarray:
         r"""
         Compute the three integrals $\mathcal{F}_\mathcal{X}^{(n)}(t)$ for $\mathcal{X} = \mathcal{E}, \mathcal{B},\mathcal{G}$ for fixed $n$ and each time $t$ in the spectrum.
 
@@ -170,7 +181,7 @@ class GaugeSpec(dict):
             the name under which the UV-cutoff is stored in `BG`
         **IntegratorKwargs :  kwargs
             passed to `SpecSlice.integrate_slice`
-        
+
 
         Returns
         -------
@@ -178,19 +189,19 @@ class GaugeSpec(dict):
             $\mathcal{F}_\mathcal{E}^{(n)}(t)$, $\mathcal{F}_\mathcal{B}^{(n)}(t)$, $\mathcal{F}_\mathcal{B}^{(n)}(t)$ stored in a shape (N, 3, 2).
             The first index corresponds to time $t$, the second index to $\mathcal{X}$, the third index is the integral result (at 0) and its error (at 1).
         """
-        
+
         self._add_cutoff(BG, cutoff)
 
         tdim = self.get_dim()["tdim"]
 
-        FMbM = np.zeros((tdim, 3,2))
+        FMbM = np.zeros((tdim, 3, 2))
         for i in range(tdim):
             spec_slice = self.tslice(i)
-            FMbM[i,:] = spec_slice.integrate_slice(n=n, **IntegratorKwargs)
-        
+            FMbM[i, :] = spec_slice.integrate_slice(n=n, **IntegratorKwargs)
+
         return FMbM
-    
-    def merge_spectra(self, spec : 'GaugeSpec'):
+
+    def merge_spectra(self, spec: "GaugeSpec"):
         """
         Combine two spectra with the same momenta $k$ but unequal times $t$.
 
@@ -203,7 +214,7 @@ class GaugeSpec(dict):
         ------
         AssertionError
             if the momenta $k$ do not match up.
-        
+
         """
         assert (spec["k"] == self["k"]).all()
 
@@ -217,9 +228,9 @@ class GaugeSpec(dict):
                 self[key] = np.concatenate([self[key][:ind], spec[key]])
             else:
                 if key != "k":
-                    self[key] = np.concatenate([self[key][:,:ind], spec[key]], axis=1)
-    
-    def add_momenta(self, spec : 'GaugeSpec'):
+                    self[key] = np.concatenate([self[key][:, :ind], spec[key]], axis=1)
+
+    def add_momenta(self, spec: "GaugeSpec"):
         """
         Combine two spectra with the same times $t$ but unequal momenta $k$.
 
@@ -232,39 +243,39 @@ class GaugeSpec(dict):
         ------
         AssertionError
             if the times $t$ do not match up.
-        
+
         """
 
-        assert (np.round(spec["t"],1) == np.round(self["t"],1)).all()
+        assert (np.round(spec["t"], 1) == np.round(self["t"], 1)).all()
 
         newks = []
         mds = ["Ap", "dAp", "Am", "dAm"]
-        newmodes = dict( zip(mds, [ [] for i in mds]) )
+        newmodes = dict(zip(mds, [[] for i in mds]))
 
         for i, k in enumerate(self["k"]):
             mask = np.where(k > spec["k"])[0]
             if len(mask) != 0:
-                newks.append(spec["k"][mask])    
+                newks.append(spec["k"][mask])
                 spec["k"] = np.delete(spec["k"], mask)
                 for md in mds:
-                    newmodes[md].append(spec[md][mask,:])
+                    newmodes[md].append(spec[md][mask, :])
                     spec[md] = np.delete(spec[md], mask, axis=0)
             newks.append(np.array([k]))
             for md in mds:
-                newmodes[md].append(np.array([self[md][i,:]]))
-        
+                newmodes[md].append(np.array([self[md][i, :]]))
+
         mask = np.where(spec["k"] > k)[0]
         if len(mask) != 0:
-            newks.append(spec["k"][mask])    
+            newks.append(spec["k"][mask])
             spec["k"] = np.delete(spec["k"], mask)
             for md in mds:
-                newmodes[md].append(spec[md][mask,:])
+                newmodes[md].append(spec[md][mask, :])
                 spec[md] = np.delete(spec[md], mask, axis=0)
 
         self["k"] = np.concatenate(newks)
         for md in mds:
             self[md] = np.concatenate(newmodes[md], axis=0)
-    
+
     def remove_momenta(self, ind):
         """
         Remove the spectrum at momentum `self["k"][ind]`.
@@ -277,21 +288,23 @@ class GaugeSpec(dict):
         self["k"] = np.delete(self["k"], ind)
         for md in ["Ap", "dAp", "Am", "dAm"]:
             self[md] = np.delete(self[md], ind, axis=0)
-    
+
     def _check_overlap(self, t):
         mask = np.isin(t, self["t"], assume_unique=True)
         if len(t[mask]) != len(self["t"]):
-            #this should be a warning
-            print("The times in the current GaugeSpec instance are " \
-            "not a subset of the times in the BGSystem. Reverting to interpolation.")
+            # this should be a warning
+            print(
+                "The times in the current GaugeSpec instance are "
+                "not a subset of the times in the BGSystem. Reverting to interpolation."
+            )
 
             return False, None
         else:
             return True, mask
-    
-    def _add_cutoff(self, BG : BGSystem, cutoff="kh"):
+
+    def _add_cutoff(self, BG: BGSystem, cutoff="kh"):
         units = BG.units
-        BG.units = (False)
+        BG.units = False
 
         scale = getattr(BG, cutoff)
 
@@ -301,94 +314,118 @@ class GaugeSpec(dict):
             self["cut"] = scale[mask]
         else:
             self["cut"] = CubicSpline(BG.t, scale)(self["t"])
-        
-        BG.units = (units)
+
+        BG.units = units
 
         return self["cut"]
 
-   
-# continue from here next time
-class SpecSlice(dict):    
 
+# continue from here next time
+class SpecSlice(dict):
     def __init__(self, in_dict):
         super().__init__(in_dict)
 
-    def integrate_slice(self, n : int=0, integrator="simpson", modethr : int=100,
-                         epsabs : float=1e-20, epsrel : float=1e-4, interpolator=PchipInterpolator
-                         )-> tuple[np.ndarray, np.ndarray]:
-        x = (n+4)*np.log(self["k"]/self["cut"])
+    def integrate_slice(
+        self,
+        n: int = 0,
+        integrator="simpson",
+        modethr: int = 100,
+        epsabs: float = 1e-20,
+        epsrel: float = 1e-4,
+        interpolator=PchipInterpolator,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        x = (n + 4) * np.log(self["k"] / self["cut"])
 
         helicities = ["p", "m"]
         integs = np.zeros((3, 2, len(x)))
         for i, lam in enumerate(helicities):
-            sgn = np.sign(0.5-i)
-            integs[0,i,:] = self._Espec(lam)
-            integs[1,i,:] = self._Bspec(lam)
-            integs[2,i,:] = sgn*self._Gspec(lam)
+            sgn = np.sign(0.5 - i)
+            integs[0, i, :] = self._Espec(lam)
+            integs[1, i, :] = self._Bspec(lam)
+            integs[2, i, :] = sgn * self._Gspec(lam)
 
-        res = np.zeros((3,2))
-        
+        res = np.zeros((3, 2))
+
         for i in range(3):
-            if integrator=="simpson":
+            if integrator == "simpson":
                 msk = np.where(x < 0)[0]
-                if len(msk) < modethr: #cannot trust simpsons integration for too few modes.
-                        return np.full((3, 2), np.nan)
+                if (
+                    len(msk) < modethr
+                ):  # cannot trust simpsons integration for too few modes.
+                    return np.full((3, 2), np.nan)
                 x = x[msk]
-                res[i,0] = (self._simpson_integrate( integs[i,0,msk] ,x) 
-                                         + (-1)**n*self._simpson_integrate(integs[i,1,msk], x) )
-                res[i,1] = 1e-6*res[i,0]
+                res[i, 0] = self._simpson_integrate(integs[i, 0, msk], x) + (
+                    -1
+                ) ** n * self._simpson_integrate(integs[i, 1, msk], x)
+                res[i, 1] = 1e-6 * res[i, 0]
 
-            elif integrator=="quad":
-                resp = self._quad_integrate( integs[i,0,:], x, epsabs, epsrel, interpolator)
-                resm = self._quad_integrate( (-1)**n*integs[i,1,:], x, epsabs, epsrel, interpolator)
-                res[i,:] = resp +resm
-            
-        res = 1/(2*np.pi)**2*res/(n+4)
+            elif integrator == "quad":
+                resp = self._quad_integrate(
+                    integs[i, 0, :], x, epsabs, epsrel, interpolator
+                )
+                resm = self._quad_integrate(
+                    (-1) ** n * integs[i, 1, :], x, epsabs, epsrel, interpolator
+                )
+                res[i, :] = resp + resm
 
-        res[:,1] = abs(res[:,1]/res[:,0])
+        res = 1 / (2 * np.pi) ** 2 * res / (n + 4)
+
+        res[:, 1] = abs(res[:, 1] / res[:, 0])
         return res
 
     def _Espec(self, lam):
-        return abs(self["dA"+lam])**2
-    
+        return abs(self["dA" + lam]) ** 2
+
     def _Bspec(self, lam):
-        return abs(self["A"+lam])**2
-    
+        return abs(self["A" + lam]) ** 2
+
     def _Gspec(self, lam):
-        return (self["A"+lam].conjugate()*self["dA"+lam]).real
-    
+        return (self["A" + lam].conjugate() * self["dA" + lam]).real
+
     def _simpson_integrate(self, integrand, x):
-        integrand = integrand*np.exp(x)
+        integrand = integrand * np.exp(x)
         return simpson(integrand, x)
 
-    def _quad_integrate(self, integrand, x, epsabs : float=1e-20, epsrel : float=1e-4, interpolator=PchipInterpolator):
-        msk = np.where(abs(integrand) > 1e-1*max(epsrel*max(abs(integrand)), epsabs))[0]
+    def _quad_integrate(
+        self,
+        integrand,
+        x,
+        epsabs: float = 1e-20,
+        epsrel: float = 1e-4,
+        interpolator=PchipInterpolator,
+    ):
+        msk = np.where(
+            abs(integrand) > 1e-1 * max(epsrel * max(abs(integrand)), epsabs)
+        )[0]
         if len(msk) > 0:
             spl = interpolator(x, np.arcsinh(integrand))
-            def f(x): return np.sinh(spl(x))*np.exp(x)
-            val, err = quad(f, x[msk][0], 0., epsabs=epsabs, epsrel=epsrel)
+
+            def f(x):
+                return np.sinh(spl(x)) * np.exp(x)
+
+            val, err = quad(f, x[msk][0], 0.0, epsabs=epsabs, epsrel=epsrel)
             return np.array([val, err])
         else:
-            return np.nan*np.ones(2)
+            return np.nan * np.ones(2)
 
 
-class BaseModeSolver:    
-    _ode_dict : dict = {"a": "a", "H":"H", "xi":"xi"}
+class BaseModeSolver:
+    _ode_dict: dict = {"a": "a", "H": "H", "xi": "xi"}
     _bd_dict = {}
 
-    cutoff : ClassVar[str] = "kh"
+    cutoff: ClassVar[str] = "kh"
     r"""The name of $k_{\rm UV}(t)$ in the GEF solution."""
-    
-    atol : ClassVar[float] = 1e-3
+
+    atol: ClassVar[float] = 1e-3
     """The default absolute tolerance used in `scipy.integrate.solve_ivp`"""
 
-    necessary_keys : ClassVar[set] = (["t", "N", "a", "H", "xi"] + [cutoff])
+    necessary_keys: ClassVar[set] = ["t", "N", "a", "H", "xi"] + [cutoff]
     """The class expects these attributes in the `.bgtypes.BGSystem` passed on initialisation."""
 
     mode_equation = staticmethod(mode_equation_classic)
     initialise_in_bd = staticmethod(bd_classic)
 
-    def __init__(self, sys : BGSystem):
+    def __init__(self, sys: BGSystem):
         """
         Import the evolution of the background dynamics to configure the solver.
 
@@ -398,7 +435,7 @@ class BaseModeSolver:
         ----------
         sys : BGSystem
             describes the background evolution
-        
+
         Raises
         ------
         KeyError:
@@ -409,29 +446,28 @@ class BaseModeSolver:
         og_units = sys.units
         sys.units = False
 
-        #Check that all necessary keys are there:
+        # Check that all necessary keys are there:
         for key in self.necessary_keys:
             check = True
-            check = ( (key in sys.variable_names())
-                        or
-                        (key in sys.constant_names())
-                        or 
-                        (key in sys.function_names())
-                    )
-            if not(check):
+            check = (
+                (key in sys.variable_names())
+                or (key in sys.constant_names())
+                or (key in sys.function_names())
+            )
+            if not (check):
                 raise KeyError(f"'sys' needs to own an attribute called '{key}'.")
 
-        #store the relevant background evolution parameters
+        # store the relevant background evolution parameters
         self._t = sys.t.value
         self._N = sys.N.value
         kh = getattr(sys, self.cutoff)
         self._khf = CubicSpline(self._t, kh)
 
-        self._kwargs_ode = {kwarg:None for kwarg in self._ode_dict.values()}
-        self._kwargs_bd = {kwarg:None for kwarg in self._bd_dict.values()}
+        self._kwargs_ode = {kwarg: None for kwarg in self._ode_dict.values()}
+        self._kwargs_bd = {kwarg: None for kwarg in self._bd_dict.values()}
 
-        #import the values for the mode equation and interpolate
-        for key in self.necessary_keys: 
+        # import the values for the mode equation and interpolate
+        for key in self.necessary_keys:
             obj = getattr(sys, key)
             if isinstance(obj, Variable):
                 value = getattr(sys, key).value
@@ -441,34 +477,40 @@ class BaseModeSolver:
                 for arg in obj.args:
                     arg_vals.append(getattr(sys, arg.name))
                 value = obj(*arg_vals)
-                func =  CubicSpline(self._t, value)
+                func = CubicSpline(self._t, value)
             elif isinstance(obj, Constant):
                 value = getattr(sys, key).value
-                func =  CubicSpline(self._t, value*np.ones_like(self._t))
+                func = CubicSpline(self._t, value * np.ones_like(self._t))
             else:
-                raise TypeError(f"'{key}' should refer to either a 'Val' or 'Func' subclass.")
-                
+                raise TypeError(
+                    f"'{key}' should refer to either a 'Val' or 'Func' subclass."
+                )
+
             if key in self._ode_dict:
                 kwarg = self._ode_dict[key]
                 self._kwargs_ode[kwarg] = func
             if key in self._bd_dict.values():
                 kwarg = self._bd_dict[key]
                 self._kwargs_bd[kwarg] = func
-        
-        #compute the evolution of conformal time for the phases
-        #af = CubicSpline(self._t, a)
-        #def deta(t, y): return 1/af(t)
-        
-        #soleta = solve_ivp(deta, [min(self._t), max(self._t)], np.array([0]), t_eval=self._t)
 
-        self.__eta = approximate_conformal_time(sys.N.value, sys.H.value) #soleta.y[0,:]
+        # compute the evolution of conformal time for the phases
+        # af = CubicSpline(self._t, a)
+        # def deta(t, y): return 1/af(t)
 
-        #find lowest t value corresponding to kh(t) = 10^4 kh(0)
-        self.__tmin = self._t[np.searchsorted(kh, 10**4*kh[0], "right")]
+        # soleta = solve_ivp(deta, [min(self._t), max(self._t)], np.array([0]), t_eval=self._t)
+
+        self.__eta = approximate_conformal_time(
+            sys.N.value, sys.H.value
+        )  # soleta.y[0,:]
+
+        # find lowest t value corresponding to kh(t) = 10^4 kh(0)
+        self.__tmin = self._t[np.searchsorted(kh, 10**4 * kh[0], "right")]
 
         sys.units = og_units
-    
-    def compute_spectrum(self, nvals : int, t_interval : tuple|NoneType=None, **SolverKwargs) -> GaugeSpec:
+
+    def compute_spectrum(
+        self, nvals: int, t_interval: tuple | NoneType = None, **SolverKwargs
+    ) -> GaugeSpec:
         r"""
         Evolve a gauge-field spectrum from Bunch-Davies initial conditions.
 
@@ -487,23 +529,40 @@ class BaseModeSolver:
 
         Returns
         -------
-        spec : GaugeSpec 
+        spec : GaugeSpec
             the gauge-field spectrum
         """
 
         if t_interval is None:
             t_interval = (self.__tmin, max(self._t))
-        ks, tstart = self._find_tinit_bd(self._create_k_array(nvals, t_interval), mode="k")
+        ks, tstart = self._find_tinit_bd(
+            self._create_k_array(nvals, t_interval), mode="k"
+        )
 
-        modes = np.array([self._evolve_from_bd(k, tstart[i], **SolverKwargs)
-                  for i, k in enumerate(ks)])
-        
-        spec = GaugeSpec({"t":self._t, "N":self._N, "k":ks,
-                    "Ap":modes[:,0,:], "dAp":modes[:,1,:], "Am":modes[:,2,:], "dAm":modes[:,3,:]})
+        modes = np.array(
+            [
+                self._evolve_from_bd(k, tstart[i], **SolverKwargs)
+                for i, k in enumerate(ks)
+            ]
+        )
+
+        spec = GaugeSpec(
+            {
+                "t": self._t,
+                "N": self._N,
+                "k": ks,
+                "Ap": modes[:, 0, :],
+                "dAp": modes[:, 1, :],
+                "Am": modes[:, 2, :],
+                "dAm": modes[:, 3, :],
+            }
+        )
 
         return spec
-    
-    def update_spectrum(self, spec : GaugeSpec, tstart : float, **SolverKwargs) -> GaugeSpec:
+
+    def update_spectrum(
+        self, spec: GaugeSpec, tstart: float, **SolverKwargs
+    ) -> GaugeSpec:
         r"""
         Update an existing gauge-field spectrum starting from $t_{\rm start}$
 
@@ -522,14 +581,14 @@ class BaseModeSolver:
 
         Returns
         -------
-        spec : GaugeSpec 
+        spec : GaugeSpec
             the updated gauge-field spectrum
         """
-        
+
         indstart = np.searchsorted(self._t, tstart, "left")
         teval = self._t[indstart:]
         Neval = self._N[indstart:]
-        
+
         tend = teval[-1]
         indstart = np.searchsorted(spec["t"], teval[0], "left")
         startspec = spec.tslice(indstart)
@@ -547,7 +606,6 @@ class BaseModeSolver:
         if len(old) == 0:
             return self.compute_spectrum(len(ks), **SolverKwargs)
 
-
         # Estimate logarithmic momentum density.
         kref = ks[new] if len(new) >= 2 else ks
 
@@ -556,45 +614,59 @@ class BaseModeSolver:
         # Estimate the required number of new modes.
         dlogk = np.log(k_end / k_start)
 
-        n_newmodes = (1 + int(np.ceil(rho_k * dlogk)) if dlogk > 0 else 0)
-
+        n_newmodes = 1 + int(np.ceil(rho_k * dlogk)) if dlogk > 0 else 0
 
         # Remove discarded momenta.
         spec.remove_momenta(new)
 
-        #Update evolution of modes in spec:
+        # Update evolution of modes in spec:
         kold, tvac = self._find_tinit_bd(spec["k"], mode="k")
 
-        updatespec={"t":teval, "N":Neval, "k":kold}
+        updatespec = {"t": teval, "N": Neval, "k": kold}
 
         modes = []
         for i, k in enumerate(kold):
             if tvac[i] > teval[0]:
                 mode = self._evolve_from_bd(k, tvac[i], **SolverKwargs)
-                modes.append(np.asarray(mode)[:, -len(teval):])
+                modes.append(np.asarray(mode)[:, -len(teval) :])
             else:
                 yini = np.array(
-                            [startspec["Ap"][i].real, startspec["dAp"][i].real,
-                            startspec["Ap"][i].imag, startspec["dAp"][i].imag,
-                            startspec["Am"][i].real, startspec["dAm"][i].real,
-                            startspec["Am"][i].imag, startspec["dAm"][i].imag]
-                            )
-                
-                modes.append( self._evolve_mode(tstart, yini, k, teval, **SolverKwargs) ) 
-        
+                    [
+                        startspec["Ap"][i].real,
+                        startspec["dAp"][i].real,
+                        startspec["Ap"][i].imag,
+                        startspec["dAp"][i].imag,
+                        startspec["Am"][i].real,
+                        startspec["dAm"][i].real,
+                        startspec["Am"][i].imag,
+                        startspec["dAm"][i].imag,
+                    ]
+                )
+
+                modes.append(self._evolve_mode(tstart, yini, k, teval, **SolverKwargs))
+
         modes = np.array(modes)
 
-        updatespec.update({"Ap":modes[:,0,:], "dAp":modes[:,1,:], "Am":modes[:,2,:], "dAm":modes[:,3,:]})
+        updatespec.update(
+            {
+                "Ap": modes[:, 0, :],
+                "dAp": modes[:, 1, :],
+                "Am": modes[:, 2, :],
+                "dAm": modes[:, 3, :],
+            }
+        )
 
         spec.merge_spectra(GaugeSpec(updatespec))
 
         if n_newmodes > 0:
-            newspec = self.compute_spectrum(n_newmodes, t_interval=(tstart, tend), **SolverKwargs)
-            #Add new modes
+            newspec = self.compute_spectrum(
+                n_newmodes, t_interval=(tstart, tend), **SolverKwargs
+            )
+            # Add new modes
             spec.add_momenta(newspec)
-        
+
         return spec
-    
+
         """
         def EvolveSpectrum(self, spec : GaugeSpec, Nstart, Nstep : float=0.1, atol : float|None=None, rtol : float=1e-5) -> GaugeSpec:
             Neval = np.arange(Nstart, max(self.__N), Nstep)
@@ -622,10 +694,10 @@ class BaseModeSolver:
 
             return spec
         """
-    
 
-    def _evolve_from_bd(self, k : float, tstart : float,
-                    atol : float|None=None, rtol : float=1e-5) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    def _evolve_from_bd(
+        self, k: float, tstart: float, atol: float | None = None, rtol: float = 1e-5
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         Evolve a mode with momentum $k$ starting from Bunch-Davies initial conditions.
 
@@ -652,33 +724,44 @@ class BaseModeSolver:
             the derivative of the negative helicity mode
         """
 
-        #Initial conditions for y and dydt for both helicities (rescaled appropriately)
+        # Initial conditions for y and dydt for both helicities (rescaled appropriately)
         yini = self.initialise_in_bd(tstart, k, **self._kwargs_bd)
 
         teval = self._t
 
         istart = np.searchsorted(teval, tstart, "right")
 
-        yp, dyp, ym, dym = self._evolve_mode(tstart, yini, k, teval[istart:], atol, rtol)
+        yp, dyp, ym, dym = self._evolve_mode(
+            tstart, yini, k, teval[istart:], atol, rtol
+        )
 
-        #conformal time needed for relative phases
+        # conformal time needed for relative phases
         eta = self.__eta
-        
-        #the mode was in vacuum before tstart
-        yvac = np.array([self.initialise_in_bd(t, k, **self._kwargs_bd) for t in teval[:istart]]).T 
-        phasevac = np.exp(-1j*k*(eta[:istart] - eta[istart]))
+
+        # the mode was in vacuum before tstart
+        yvac = np.array(
+            [self.initialise_in_bd(t, k, **self._kwargs_bd) for t in teval[:istart]]
+        ).T
+        phasevac = np.exp(-1j * k * (eta[:istart] - eta[istart]))
         vac = yvac * phasevac
 
-        #Create array of mode evolution stringing together vacuum and non-vacuum time evolutions to get evolution from t0 to tend
-        yp = np.concatenate([(vac[0,:] + 1j*vac[2,:]), yp])
-        dyp = np.concatenate([(vac[1,:] + 1j*vac[3,:]), dyp])
-        ym = np.concatenate([(vac[4,:] + 1j*vac[6,:]), ym])
-        dym = np.concatenate([(vac[5,:] + 1j*vac[7,:]), dym])
+        # Create array of mode evolution stringing together vacuum and non-vacuum time evolutions to get evolution from t0 to tend
+        yp = np.concatenate([(vac[0, :] + 1j * vac[2, :]), yp])
+        dyp = np.concatenate([(vac[1, :] + 1j * vac[3, :]), dyp])
+        ym = np.concatenate([(vac[4, :] + 1j * vac[6, :]), ym])
+        dym = np.concatenate([(vac[5, :] + 1j * vac[7, :]), dym])
 
         return yp, dyp, ym, dym
-    
-    def _evolve_mode(self, tini : float, yini : np.ndarray, k : float, teval : np.ndarray,
-                    atol : float|None=None, rtol : float=1e-5):
+
+    def _evolve_mode(
+        self,
+        tini: float,
+        yini: np.ndarray,
+        k: float,
+        teval: np.ndarray,
+        atol: float | None = None,
+        rtol: float = 1e-5,
+    ):
         """
         Evolve a mode of momentum $k$ from $t_{\rm ini}$.
 
@@ -708,31 +791,40 @@ class BaseModeSolver:
         dym : NDArray
             the derivative of the negative helicity mode
         """
-        #Define ODE
-        def ode(t, y): return self.mode_equation(t, y, k, **self._kwargs_ode)
+
+        # Define ODE
+        def ode(t, y):
+            return self.mode_equation(t, y, k, **self._kwargs_ode)
 
         if atol is None:
             atol = self.atol
-        
-        #Solve differential equation from tstart to tmax
-        sol = solve_ivp(ode, [tini, max(teval)], yini, t_eval=teval, method="RK45", atol=atol, rtol=rtol)
 
-        yp = (sol.y[0,:] + 1j*sol.y[2,:])
-        dyp = (sol.y[1,:] + 1j*sol.y[3,:])
-        ym = (sol.y[4,:] + 1j*sol.y[6,:])
-        dym = (sol.y[5,:] + 1j*sol.y[7,:])
+        # Solve differential equation from tstart to tmax
+        sol = solve_ivp(
+            ode,
+            [tini, max(teval)],
+            yini,
+            t_eval=teval,
+            method="RK45",
+            atol=atol,
+            rtol=rtol,
+        )
 
-        return yp, dyp, ym, dym 
-        
+        yp = sol.y[0, :] + 1j * sol.y[2, :]
+        dyp = sol.y[1, :] + 1j * sol.y[3, :]
+        ym = sol.y[4, :] + 1j * sol.y[6, :]
+        dym = sol.y[5, :] + 1j * sol.y[7, :]
 
-    def _create_k_array(self, nvals : int, t_interval : tuple) -> np.ndarray:
+        return yp, dyp, ym, dym
+
+    def _create_k_array(self, nvals: int, t_interval: tuple) -> np.ndarray:
         r"""
         Create an array of $n$ momenta
 
         The $n$ modes are generated between $k_{\rm UV}(t_{\rm min})$ and $k_{\rm UV}(t_{\rm max})$.
         First, $m$ of modes $k = k_{\rm UV}$ with t evenly spaced between $t_{\rm min}$ and $t_{\rm max}$ are generated.
         As $k_{\rm UV}$ is monotonic but not strictly monotonic, $m\leq n$. To fill up to $n$ modes, $n-m$ additional modes are
-        created between the existing times $(t_{i},t_{i+1})$ moving backwards from $t_{\rm max}$ to favour larger momenta. 
+        created between the existing times $(t_{i},t_{i+1})$ moving backwards from $t_{\rm max}$ to favour larger momenta.
 
         Parameters
         ----------
@@ -747,16 +839,16 @@ class BaseModeSolver:
             an array of momenta with size nvals
         """
 
-        #create an array of values log(10*kh(t))
+        # create an array of values log(10*kh(t))
         logks = np.logks = np.log(10 * self._khf(np.linspace(*t_interval, nvals)))
 
-        #filter out all values that are repeating (kh is not strictly monotonous)
+        # filter out all values that are repeating (kh is not strictly monotonous)
         logks = np.unique(np.round(logks, 3))
 
         if len(logks) == 1:
             return np.exp(logks)
 
-        #fill up the array of ks values with additional elements between gaps, favouring larger k
+        # fill up the array of ks values with additional elements between gaps, favouring larger k
         while len(logks) < nvals:
             nmissing = nvals - len(logks)
 
@@ -766,8 +858,9 @@ class BaseModeSolver:
 
         return np.exp(logks)
 
-    
-    def _find_tinit_bd(self, init : np.ndarray, mode : str="k") -> tuple[np.ndarray, np.ndarray]:
+    def _find_tinit_bd(
+        self, init: np.ndarray, mode: str = "k"
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         Determines the pair of $k$ and $t$ satisfying $k = 10^(5/2)k_h(t)$.
 
@@ -793,30 +886,39 @@ class BaseModeSolver:
             if `mode` is not 't, 'k' or 'N'
         """
 
-        if mode=="t":
+        if mode == "t":
             tstart = init
-            ks = 10**(5/2)*self._khf(tstart)
+            ks = 10 ** (5 / 2) * self._khf(tstart)
 
-        elif mode=="k":
+        elif mode == "k":
             ks = init
-            
+
             tstart = []
             for k in ks:
-                ttmp  = self._t[np.searchsorted(10**(5/2)*self._khf(self._t), k, "right")]
+                ttmp = self._t[
+                    np.searchsorted(10 ** (5 / 2) * self._khf(self._t), k, "right")
+                ]
                 tstart.append(ttmp)
             tstart = np.array(tstart)
 
-        elif mode=="N":
+        elif mode == "N":
             tstart = CubicSpline(self._N, self._t)(init)
-            ks = 10**(5/2)*self._khf(tstart)
+            ks = 10 ** (5 / 2) * self._khf(tstart)
 
         else:
             raise KeyError("'mode' must be 't', 'k' or 'N'")
 
         return ks, tstart
-        
-    
-def ModeSolver(new_mode_eq : Callable, ode_keys : list[str], new_bd_init : Callable, init_keys : list[str], new_cutoff : str="kh", default_atol : float=1e-3):
+
+
+def ModeSolver(
+    new_mode_eq: Callable,
+    ode_keys: list[str],
+    new_bd_init: Callable,
+    init_keys: list[str],
+    new_cutoff: str = "kh",
+    default_atol: float = 1e-3,
+):
     class CustomModeSolver(BaseModeSolver):
         """
         A subclass of `BaseModeSolver` new mode equation and initial condition adapted to a new GEF model
@@ -827,42 +929,30 @@ def ModeSolver(new_mode_eq : Callable, ode_keys : list[str], new_bd_init : Calla
         - `BaseModeSolver.necessary_keys`
         - `BaseModeSolver.cutoff`
         - `BaseModeSolver.atol`
-            
+
         This entails that `compute_spectrum` will now evolve modes according to `initialise_in_bd` and `mode_equation`.
         """
-        
-        #Overwrite class attibutes of ModeByMode with new mode equations, boundary conditions and default tolerances.
+
+        # Overwrite class attibutes of ModeByMode with new mode equations, boundary conditions and default tolerances.
         mode_equation = staticmethod(new_mode_eq)
-        _ode_dict = {attr.name:kwarg for kwarg, attr in ode_keys.items()}
+        _ode_dict = {attr.name: kwarg for kwarg, attr in ode_keys.items()}
 
         initialise_in_bd = staticmethod(new_bd_init)
-        _bd_dict = {attr.name:kwarg for kwarg, attr in init_keys.items()}
+        _bd_dict = {attr.name: kwarg for kwarg, attr in init_keys.items()}
         cutoff = new_cutoff
 
-        necessary_keys = list( {"t", "N", new_cutoff}.union(set(_ode_dict.keys())).union(set(_bd_dict.keys())) )
+        necessary_keys = list(
+            {"t", "N", new_cutoff}.union(set(_ode_dict.keys())).union(
+                set(_bd_dict.keys())
+            )
+        )
 
-        atol=default_atol
+        atol = default_atol
 
     CustomModeSolver.__qualname__ = "ModeSolver"
     CustomModeSolver.__module__ = __name__
     return CustomModeSolver
 
 
-#define longer method docs from docs_mbm:
+# define longer method docs from docs_mbm:
 generate_docs(docs_mbm.DOCS)
-
-
-
-
-
-
-
-    
-    
-    
-    
-    
-    
-    
-    
-    

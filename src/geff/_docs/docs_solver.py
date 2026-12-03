@@ -1,5 +1,3 @@
-
-
 CustomGEFSolver_docs = """
         A modified subclass of `BaseGEFSolver` for a custom GEF model.
 
@@ -12,7 +10,7 @@ CustomGEFSolver_docs = """
         """
 
 DOCS = {
-    "module":"""
+    "module": """
     This module defines the main class for an ODE solver used by GEF models.
 
     The `BaseGEFSolver` is the the primary class supplied by this module. It defines an algorithm by which the equations of motion for a GEF model are solved.
@@ -24,8 +22,7 @@ DOCS = {
 
     The `BaseGEFSolver` class can be used to configure customized solvers using the class factory `GEFSolver` to adapt it to a specific GEF model.
     """,
-    
-    "BaseGEFSolver":r"""
+    "BaseGEFSolver": r"""
     A class used to solve the equations of motion defined by a GEF model.
 
     The main purpose of the class is to provide the `compute_GEF_solution` method to `run`. 
@@ -39,8 +36,7 @@ DOCS = {
 
     In practice, the class factory `GEFSolver` creates a subclass of `BaseGEFSolver` adapted to the EoMs of other models.
     """,
-
-    "GEFSolver":r"""
+    "GEFSolver": r"""
     Create a subclass of `BaseGEFSolver` with custom equation of motions and initial conditions.
 
     The subclass is adjusted to the specific EoMs of a new GEF model by defining new methods for `BaseGEFSolver.vals_to_yini`, `BaseGEFSolver.update_vals` and `BaseGEFSolver.timestep` via `new_init`, `new_update_val` and `new_timestep`.
@@ -88,8 +84,7 @@ DOCS = {
     GEFSolver
         a subclass of BaseGEFSolver
     """,
-
-    "Event":r"""
+    "Event": r"""
     An event which is tracked while solving the GEF equations.
 
     The class defines a function $f(t, y)$ which is used by `scipy.integrate.solve_ivp` to track occurrences of $f(t, y(t))=0$.
@@ -108,6 +103,5 @@ DOCS = {
     2. `ErrorEvent`
     3. `ObserverEvent` 
     """,
-
-    "GEFSolver.GEFSolver":CustomGEFSolver_docs
+    "GEFSolver.GEFSolver": CustomGEFSolver_docs,
 }

@@ -2,39 +2,36 @@
 A module defining equations used to define a `GEFF.mbm.ModeSolver`.
 """
 
-import numpy as np
 from collections.abc import Callable
+
+import numpy as np
 
 
 def approximate_conformal_time(N, H, deg=1):
-    H = np.asarray(H, dtype=float)*np.ones_like(N) #convert H to an array if it is a constant
+    H = np.asarray(H, dtype=float) * np.ones_like(
+        N
+    )  # convert H to an array if it is a constant
     eN = np.exp(-N)
 
-    if deg==0:
-        deltaeta = 2*(eN[:-1] - eN[1:])/(H[1:]+H[:-1])
-    elif deg==1:
+    if deg == 0:
+        deltaeta = 2 * (eN[:-1] - eN[1:]) / (H[1:] + H[:-1])
+    elif deg == 1:
         dN = np.diff(N)
-        g = 1/H
-    
+        g = 1 / H
+
         w0 = -np.expm1(-dN)
         w1 = (w0 - dN * np.exp(-dN)) / dN
-    
-        deltaeta = eN[:-1] * (
-            w0 * g[:-1]
-            + w1 * np.diff(g)
-        ) 
+
+        deltaeta = eN[:-1] * (w0 * g[:-1] + w1 * np.diff(g))
     else:
         raise ValueError("The value of 'deg' has to be 0 or 1.")
-    
-    tail = np.concatenate([
-        np.cumsum(deltaeta[::-1])[::-1],
-        [0.0]
-    ])
+
+    tail = np.concatenate([np.cumsum(deltaeta[::-1])[::-1], [0.0]])
 
     return -(tail + eN[-1] / H[-1])
 
 
-def bd_classic(t: float, k : float) -> np.ndarray:
+def bd_classic(t: float, k: float) -> np.ndarray:
     r"""
     Returns gauge-field modes in Bunch&ndash;Davies vacuum:
 
@@ -53,10 +50,12 @@ def bd_classic(t: float, k : float) -> np.ndarray:
          $\sqrt{2k} A_\lambda(t_{\rm init},k)$ and $a\sqrt{2/k} \dot{A}_\lambda(t_{\rm init},k)$ in Bunch&ndash;Davies
 
     """
-    return np.array([1., 0, 0, -1., 1, 0, 0, -1.])
+    return np.array([1.0, 0, 0, -1.0, 1, 0, 0, -1.0])
 
-def mode_equation_classic(t: float, y : np.ndarray, k : float, a : Callable,
-                    xi : Callable, H : Callable) -> np.ndarray:
+
+def mode_equation_classic(
+    t: float, y: np.ndarray, k: float, a: Callable, xi: Callable, H: Callable
+) -> np.ndarray:
     r"""
     Mode equation for pure axion inflation:
 
@@ -76,42 +75,44 @@ def mode_equation_classic(t: float, y : np.ndarray, k : float, a : Callable,
         instability parameter as function of time, $\xi(t)$
     H : Callable
         Hubble rate as function of time, $H(t)$
-        
+
     Returns
     -------
     dydt : array
         an array of time derivatives of y
     """
-    
-    dydt = np.zeros_like(y)
-    
-    dis1 = k / a(t)
-    dis2 = 2*H(t)*xi(t)
 
-    #positive helicity
-    lam = 1.
-    #Real Part
-    dydt[0] = y[1]*dis1
-    dydt[1] = -(dis1  - lam * dis2) * y[0]
-    
-    #Imaginary Part
-    dydt[2] = y[3]*dis1
-    dydt[3] = -(dis1  - lam * dis2) * y[2]
-    
-    #negative helicity
-    lam = -1.
-    #Real Part
-    dydt[4] = y[5]*dis1
-    dydt[5] = -(dis1  - lam * dis2) * y[4]
-    
-    #Imaginary Part
-    dydt[6] = y[7]*dis1
-    dydt[7] = -(dis1  - lam * dis2) * y[6]
-    
+    dydt = np.zeros_like(y)
+
+    dis1 = k / a(t)
+    dis2 = 2 * H(t) * xi(t)
+
+    # positive helicity
+    lam = 1.0
+    # Real Part
+    dydt[0] = y[1] * dis1
+    dydt[1] = -(dis1 - lam * dis2) * y[0]
+
+    # Imaginary Part
+    dydt[2] = y[3] * dis1
+    dydt[3] = -(dis1 - lam * dis2) * y[2]
+
+    # negative helicity
+    lam = -1.0
+    # Real Part
+    dydt[4] = y[5] * dis1
+    dydt[5] = -(dis1 - lam * dis2) * y[4]
+
+    # Imaginary Part
+    dydt[6] = y[7] * dis1
+    dydt[7] = -(dis1 - lam * dis2) * y[6]
+
     return dydt
 
-def damped_bd(t : float, k : float, a : Callable, delta : Callable,
-              sigmaE : Callable) -> np.ndarray:
+
+def damped_bd(
+    t: float, k: float, a: Callable, delta: Callable, sigmaE: Callable
+) -> np.ndarray:
     r"""
     Returns gauge-field modes in damped Bunch&ndash;Davies vaccum:
 
@@ -136,14 +137,30 @@ def damped_bd(t : float, k : float, a : Callable, delta : Callable,
         $\sqrt{2k} A_\lambda(t_{\rm init},k)$ and $a\sqrt{2/k} \dot{A}_\lambda(t_{\rm init},k)$ in Bunch&ndash;Davies
 
     """
-    yini = np.array([1., -1/2*sigmaE(t)*a(t)/k, 0, -1.,
-                     1., -1/2*sigmaE(t)*a(t)/k, 0, -1.])*np.sqrt( delta(t) )
+    yini = np.array(
+        [
+            1.0,
+            -1 / 2 * sigmaE(t) * a(t) / k,
+            0,
+            -1.0,
+            1.0,
+            -1 / 2 * sigmaE(t) * a(t) / k,
+            0,
+            -1.0,
+        ]
+    ) * np.sqrt(delta(t))
     return yini
 
 
-def mode_equation_SE_no_scale(t: float, y : np.ndarray, k : float,
-                    a : Callable, xieff : Callable, H : Callable,
-                    sigmaE : Callable) -> np.ndarray:
+def mode_equation_SE_no_scale(
+    t: float,
+    y: np.ndarray,
+    k: float,
+    a: Callable,
+    xieff: Callable,
+    H: Callable,
+    sigmaE: Callable,
+) -> np.ndarray:
     r"""
     Mode equation for scale-dependent fermionic axion inflation:
 
@@ -165,45 +182,53 @@ def mode_equation_SE_no_scale(t: float, y : np.ndarray, k : float,
         Hubble rate as function of time, $H(t)$
     sigmaE : Callable
         electric damping, $\sigma_{\rm E}(t)$
-        
+
     Returns
     -------
     dydt : array
         an array of time derivatives of y
     """
-    
+
     dydt = np.zeros_like(y)
-    
+
     drag = sigmaE(t)
     dis1 = k / a(t)
-    dis2 = 2*H(t)*xieff(t)
+    dis2 = 2 * H(t) * xieff(t)
 
-    #positive helicity
-    lam = 1.
-    #Real Part
-    dydt[0] = y[1]*dis1
-    dydt[1] = - drag * y[1] - (dis1  - lam * dis2) * y[0]
-    
-    #Imaginary Part
-    dydt[2] = y[3]*dis1
-    dydt[3] = - drag * y[3] - (dis1  - lam * dis2) * y[2]
-    
-    #negative helicity
-    lam = -1.
-    #Real Part
-    dydt[4] = y[5]*dis1
-    dydt[5] = - drag * y[5] - (dis1  - lam * dis2) * y[4]
-    
-    #Imaginary Part
-    dydt[6] = y[7]*dis1
-    dydt[7] = - drag * y[7] - (dis1  - lam * dis2) * y[6]
-    
+    # positive helicity
+    lam = 1.0
+    # Real Part
+    dydt[0] = y[1] * dis1
+    dydt[1] = -drag * y[1] - (dis1 - lam * dis2) * y[0]
+
+    # Imaginary Part
+    dydt[2] = y[3] * dis1
+    dydt[3] = -drag * y[3] - (dis1 - lam * dis2) * y[2]
+
+    # negative helicity
+    lam = -1.0
+    # Real Part
+    dydt[4] = y[5] * dis1
+    dydt[5] = -drag * y[5] - (dis1 - lam * dis2) * y[4]
+
+    # Imaginary Part
+    dydt[6] = y[7] * dis1
+    dydt[7] = -drag * y[7] - (dis1 - lam * dis2) * y[6]
+
     return dydt
 
-def mode_equation_SE_scale(t: float, y : np.ndarray, k : float,
-                    a : Callable, xi : Callable, H : Callable,
-                    sigmaE : Callable, sigmaB : Callable,
-                      kS : Callable) -> np.ndarray:
+
+def mode_equation_SE_scale(
+    t: float,
+    y: np.ndarray,
+    k: float,
+    a: Callable,
+    xi: Callable,
+    H: Callable,
+    sigmaE: Callable,
+    sigmaB: Callable,
+    kS: Callable,
+) -> np.ndarray:
     r"""
     Mode equation for scale-independent fermionic axion inflation:
 
@@ -229,7 +254,7 @@ def mode_equation_SE_scale(t: float, y : np.ndarray, k : float,
         magnetic damping, $\sigma_{\rm B}(t)$
     kS : Callable
         no damping for $k > k_{\rm S}(t)$ from $\Theta(t, k)$
-        
+
     Returns
     -------
     dydt : array
@@ -237,34 +262,31 @@ def mode_equation_SE_scale(t: float, y : np.ndarray, k : float,
     """
 
     dydt = np.zeros_like(y)
-    cut = max(a(t)*H(t), kS(t))
+    cut = max(a(t) * H(t), kS(t))
     theta = np.heaviside(cut - k, 0.5)
-    
-    drag = theta*sigmaE(t)
+
+    drag = theta * sigmaE(t)
     dis1 = k / a(t)
-    dis2 = 2*H(t)*xi(t) + theta*sigmaB(t)
+    dis2 = 2 * H(t) * xi(t) + theta * sigmaB(t)
 
-    #positive helicity
-    lam = 1.
-    #Real Part
-    dydt[0] = y[1]*dis1
-    dydt[1] = - drag * y[1] - (dis1  - lam * dis2) * y[0]
-    
-    #Imaginary Part
-    dydt[2] = y[3]*dis1
-    dydt[3] = - drag * y[3] - (dis1  - lam * dis2) * y[2]
-    
-    #negative helicity
-    lam = -1.
-    #Real Part
-    dydt[4] = y[5]*dis1
-    dydt[5] = - drag * y[5] - (dis1  - lam * dis2) * y[4]
-    
-    #Imaginary Part
-    dydt[6] = y[7]*dis1
-    dydt[7] = - drag * y[7] - (dis1  - lam * dis2) * y[6]
-    
+    # positive helicity
+    lam = 1.0
+    # Real Part
+    dydt[0] = y[1] * dis1
+    dydt[1] = -drag * y[1] - (dis1 - lam * dis2) * y[0]
+
+    # Imaginary Part
+    dydt[2] = y[3] * dis1
+    dydt[3] = -drag * y[3] - (dis1 - lam * dis2) * y[2]
+
+    # negative helicity
+    lam = -1.0
+    # Real Part
+    dydt[4] = y[5] * dis1
+    dydt[5] = -drag * y[5] - (dis1 - lam * dis2) * y[4]
+
+    # Imaginary Part
+    dydt[6] = y[7] * dis1
+    dydt[7] = -drag * y[7] - (dis1 - lam * dis2) * y[6]
+
     return dydt
-
-
-

@@ -1,11 +1,10 @@
 DOCS = {
-    "define_units":r"""Define how initial data is used to set the reference frequency, $\omega$ and energy scale, $\mu$.
+    "define_units": r"""Define how initial data is used to set the reference frequency, $\omega$ and energy scale, $\mu$.
     
     * energy scale: $M_{\rm P}$ in Planck units
     * frequency scale: initial Hubble rate, $H_0$ (in Planck units)
     """,
-
-    "initial_conditions":"""Define how to create an array of initial data to solve the ODE's.
+    "initial_conditions": """Define how to create an array of initial data to solve the ODE's.
 
     Parameters
     ----------
@@ -19,8 +18,7 @@ DOCS = {
     yini : NDArray
         initial data in an array
     """,
-
-    "update_values" : """Compute static variables.
+    "update_values": """Compute static variables.
 
     Parameters
     ----------
@@ -33,8 +31,7 @@ DOCS = {
     atol, rtol : float
         precisions (used for heaviside functions)
     """,
-
-    "compute_timestep" : """Compute time derivatives for dynamical variables.
+    "compute_timestep": """Compute time derivatives for dynamical variables.
 
     Parameters
     ----------
@@ -52,8 +49,7 @@ DOCS = {
     dydt : NDArray
         time derivative of y
     """,
-
-    "condition_EndOfInflation":"""
+    "condition_EndOfInflation": r"""
     Determine the end of inflation using $\ddot{a} = 0$
 
     Parameters
@@ -65,8 +61,7 @@ DOCS = {
     vals :  BGSystem
         system of data storing static variables
     """,
-
-    "consequence_EndOfInflation":r"""
+    "consequence_EndOfInflation": r"""
     Define how the solver response to a (non)-occurrence of the end of inflation.
 
     If the event occurs, the solultion is accepted. Else, increase $t_{\rm end}$ and continue solving.
@@ -78,8 +73,7 @@ DOCS = {
     occurrence : bool
         if the event has occurred during the ODE solution
     """,
-
-    "condition_NegativeEnergies":r"""
+    "condition_NegativeEnergies": r"""
     Determine if either $\langle \boldsymbol{E}^2 \rangle$ or $\langle \boldsymbol{B}^2 \rangle$ is negative.
 
     Parameters
@@ -90,5 +84,5 @@ DOCS = {
         array of data
     vals :  BGSystem
         system of data storing static variables
-    """
+    """,
 }

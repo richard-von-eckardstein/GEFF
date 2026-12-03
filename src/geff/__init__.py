@@ -21,7 +21,7 @@ If you are interested in axion inflation, the package comes with everything you 
     - Compute gravitational-wave spectra.
 
 
-But we don't want to hold you back! The package provides a flexible framework to create your **own GEF flavor**, with all built-in tools at your disposal. 
+But we don't want to hold you back! The package provides a flexible framework to create your **own GEF flavor**, with all built-in tools at your disposal.
 It is indeed a true GEF *factory*!
 
 You can install this package using pip
@@ -34,14 +34,14 @@ or using the `geff.yml` file found at the [GitHub repository](https://github.com
 
 ```bash
 conda env create -f geff.yml
-``` 
+```
 
 ---
 
 # The refreshing taste of GEF
 
 The GEF is a numerical technique to determine the dynamics and backreaction of gauge fields during inflation
-by directly evolving the time-dependent quantum expectation values of the gauge field, 
+by directly evolving the time-dependent quantum expectation values of the gauge field,
 e.g., $\langle \bm{E}^2 \rangle$, $\langle \bm{B}^2 \rangle$, $\langle \bm{E} \cdot \bm{B} \rangle$, etc.
 If this is the first time you encounter the GEF, here are some useful articles on the topic:
 * [2109.01651](https://arxiv.org/abs/2109.01651)
@@ -60,7 +60,7 @@ $$ \mathcal{F}_\mathcal{E}^{(n)} = \frac{a^4}{k_{{\rm UV}}^{n+4}}\langle \bm{E} 
 $$ \mathcal{F}_\mathcal{G}^{(n)} = -\frac{a^4}{2 k_{{\rm UV}}^{n+4}}\langle \bm{E} \cdot \operatorname{rot}^n \bm{B} + \bm{B} \cdot \operatorname{rot}^n \bm{E}\rangle = \int\limits_{0}^{k_{{\rm UV}}(t)} \frac{{\rm d} k}{k} \frac{a k^{n+4}}{2 \pi^2 k_{{\rm UV}}^{n+4}}\sum_{\lambda}\lambda^{n+1} \operatorname{Re}[\dot{A}_\lambda(t,k)A_\lambda^*(t,k)] \, ,$$
 $$ \mathcal{F}_\mathcal{B}^{(n)} = \frac{a^4}{k_{{\rm UV}}^{n+4}}\langle \bm{B} \cdot \operatorname{rot}^n \bm{B}\rangle = \int\limits_{0}^{k_{{\rm UV}}(t)}\frac{{\rm d} k}{k} \frac{k^{n+5}}{2 \pi^{2}k_{{\rm UV}}^{n+4}} \sum_{\lambda}\lambda^n |A_\lambda(t,k)|^2 \, ,$$
 
-where, $k_{\rm UV}$ is a suitably chosen UV regulator which can vary with time. 
+where, $k_{\rm UV}$ is a suitably chosen UV regulator which can vary with time.
 For completeness, we have also given the expression for $\mathcal{F}_\mathcal{X}^{(n)}$ in terms of the mode functions $A_\lambda(t,k)$.
 
 The ODEs for the $\mathcal{F}_\mathcal{X}^{(n)}$'s are then given by
@@ -96,10 +96,10 @@ from geff import compile_model
 
 # Create the GEF model of our choice
 paiGEF = compile_model("pai")
-``` 
-The object `paiGEF` is the compiled version of the model found under `.models.pai`. It defines an ODE solver 
+```
+The object `paiGEF` is the compiled version of the model found under `.models.pai`. It defines an ODE solver
 which needs to be initialized with information on the setup we want to study:
-The "pai" model expects information on the inflaton&ndash;vector coupling, $\beta / M_{\rm P}$, 
+The "pai" model expects information on the inflaton&ndash;vector coupling, $\beta / M_{\rm P}$,
 initial conditions for the inflaton field, $\varphi(0)$, $\dot\varphi(0)$, and the shape of the inflaton potential, $V(\varphi)$, together with its derivative.
 
 In this example, we configure the model to start on the slow-roll attractor of a chaotic inflation potential:
@@ -126,7 +126,7 @@ mod = paiGEF(beta=beta, phi=phi, dphi=dphi, V=V, dV=dV)
 If you want to know what input is expected by the GEF model, use the `print_input` method of `paiGEF`.
 
 > **A note on units:**:
-> The predefined GEF flavors in the GEFF package work in Planck units $M_{\rm P}=1$. 
+> The predefined GEF flavors in the GEFF package work in Planck units $M_{\rm P}=1$.
 > From the input, the GEF determines the Hubble rate at initialization, $H_0$, (also in Planck units).
 > Internally, the numerical routines work with dimensionless quantities, e.g., $\bar{X} = X H_0^{-a} M_{\rm P}^{-b}$ with $a$ and $b$ indicating
 > how $X$ scales with an inverse timescale (e.g., $H_0$) and an energy scale (e.g., $M_{\rm P}$).
@@ -159,22 +159,22 @@ plt.plot(sol.N, sol.V(sol.phi)/(3*sol.H**2)) # inflaton potential energy density
 plt.yscale("log")
 
 plt.show()
-``` 
+```
 
 How did we know that `sol` owns the attributes `N`,`phi`, etc.? You can find out using `sol.value_names()`.
-To print a full description of all available variables for "pai", you can use `paiGEF.print_ingredients()`. 
-Otherwise, this information can also be found at `.models.pai`. 
+To print a full description of all available variables for "pai", you can use `paiGEF.print_ingredients()`.
+Otherwise, this information can also be found at `.models.pai`.
 If you need a brief description of any variable `X`, use `X.get_description()`.
 
 > **A note on variables:**
-> The variables encoded in a GEF model use a custom class called `Variable`. They work like a `numpy` array. 
+> The variables encoded in a GEF model use a custom class called `Variable`. They work like a `numpy` array.
 > Additionally, constants are realized using the class `Constant`, and work like a `float`.
 > Dimensionful functions like the inflaton potential use the `Func` class, and can be used like a regular function.
 > These classes are defined to take care of unit conversions and are collectively attached to a `BGSystem`. If you are curious, have a look at `.bgtypes`.
 
 We did not only get back a `sol` object, but also `spec`. This object contains the gauge-field mode functions $A_\lambda(t,k)$.
 The code computes these mode functions after having solved the dynamics of the background system ($H(t)$, $\varphi(t)$ etc.),
-and uses them for estimating the convergence of the background solution. 
+and uses them for estimating the convergence of the background solution.
 We briefly discuss this algorithm in [the next section](#algorithm).
 
 The object `spec` is an instance of the `GaugeSpec` class, which defines useful methods for handling time-dependent gauge-field spectra.
@@ -221,7 +221,7 @@ ks, pt_spec = pt.compute_pt(100, spec)
 
 # from the power spectrum, we can then deduce the gravitational-wave spectrum:
 f, gwspec = omega_gw(ks, pt_spec["tot"], Nend=sol.N[-1], Hend=sol.H[-1])
-``` 
+```
 We can just use  `sol` to extract the relevant information on the background solution.
 It's that easy!
 
@@ -283,7 +283,7 @@ graph TB
 ```
 
 As we have seen in the [first section](#basics), the `run` method is executed as part of a GEF model.
-Each GEF model consists of two components, the `GEFSolver` and the `ModeSolver`. The former determines the time-dependent inflationary background, 
+Each GEF model consists of two components, the `GEFSolver` and the `ModeSolver`. The former determines the time-dependent inflationary background,
 the latter computes the mode functions $A_\lambda(t,k)$.
 The two results can then be compared to each other to assess the convergence of the background dynamics.
 If the two disagree, the GEF will attempt to self-correct using $A_\lambda(t,k)$.
@@ -308,14 +308,14 @@ To help you in this process, we show how to implement an example toy model.
 
 First, we need to work out the mathematical formulation of our model.
 
-Let us consider the case of Abelian gauge-field production in de Sitter space ($H={\rm const.}$) by a current of the type $\bm{J} = 2 H \xi \bm{B}$, 
+Let us consider the case of Abelian gauge-field production in de Sitter space ($H={\rm const.}$) by a current of the type $\bm{J} = 2 H \xi \bm{B}$,
 where $\xi$ is a constant, which we refer to as instability parameter. The ODE tower for the gauge-field bilinears is then given by:
 
 $$\frac{\rm d}{{\rm d} t} \mathcal{F}_\mathcal{E}^{(n)} + (4+n)\frac{{\rm d} \ln k_\mathrm{h}}{{\rm d} t} \mathcal{F}_\mathcal{E}^{(n)}  + 2\frac{k_\mathrm{h}}{a}\mathcal{F}_\mathcal{G}^{(n+1)} - 4 H \xi \mathcal{F}_\mathcal{G}^{(n)}=  S_{\mathcal{E}}^{(n)}\, , $$
 $$\frac{{\rm d}}{{\rm d} t} \mathcal{F}_\mathcal{G}^{(n)} + (4+n)\frac{{\rm d} \ln k_\mathrm{h}}{{\rm d} t} \mathcal{F}_\mathcal{G}^{(n)} - \frac{k_\mathrm{h}}{a}\left(\mathcal{F}_\mathcal{E}^{(n+1)} - \mathcal{F}_\mathcal{B}^{(n+1)}\right) - 2 H \xi \mathcal{F}_\mathcal{B}^{(n)}= S_{\mathcal{G}}^{(n)}\, , $$
 $$\frac{{\rm d}}{{\rm d} t} \mathcal{F}_\mathcal{B}^{(n)} + (4+n)\frac{{\rm d} \ln k_\mathrm{h}}{{\rm d} t} \mathcal{F}_\mathcal{B}^{(n)} - 2\frac{k_\mathrm{h}}{a}\mathcal{F}_\mathcal{G}^{(n+1)}  =  S_{\mathcal{B}}^{(n)}\, .$$
 
-One can determine that a sensible regularization scale for this model is given by $k_{\rm h}(t) = 2aH\xi$. 
+One can determine that a sensible regularization scale for this model is given by $k_{\rm h}(t) = 2aH\xi$.
 
 The boundary terms $S_\mathcal{X}^{(n)}$ are a consequence of the time dependence of $k_{\rm h}$. They are expressed in terms of Whittaker functions,
 but the GEFF package has a module that takes care of them. We will see this later.
@@ -397,10 +397,10 @@ quantities = {
 
 ## Write a recipe
 
-With the variables defined, an important step towards our GEF model is already taken. 
+With the variables defined, an important step towards our GEF model is already taken.
 Next, let us set up the `GEFSolver`. (For more details, see `.solver.GEFSolver`.)
 
-Internally, the GEFF package uses `scipy.integrate.solve_ivp` to solve differential equations. 
+Internally, the GEFF package uses `scipy.integrate.solve_ivp` to solve differential equations.
 This requires that ODEs are formulated as $\dot{\vec{y}} = f(t, \vec{y})$ with $\vec{y}$ as a `numpy` array.
 However, the GEFF package prefers the `BGSystem` class, which takes care of unit conversions.
 So, we need to define how to translate between the two.
@@ -414,7 +414,7 @@ def initial_conditions(sys, ntr):
     # initialize all F_X^n as zero at indices [1:]
 
     return yini
-``` 
+```
 Note how `sys` has attributes `xi` and `H`. These correspond to the variables we have defined in the previous step.
 
 Importantly, upon defining `initial_conditions`, we also make a choice; which entries in $\vec{y}$ correspond to which dynamical variable.
@@ -457,7 +457,7 @@ from geff.utility.boundary import boundary_pai
 
 def timestep(t, y, sys):
     dydt = np.zeros_like(y)
-    
+
     dlnkhdt = sys.H.value #dlnkhdt derivative
     dydt[0] = dlnkhdt
 
@@ -478,7 +478,7 @@ def timestep(t, y, sys):
     dydt[1:] = dFdt.reshape(Fcol*3) # reshape to fit dydt
 
     return dydt
-``` 
+```
 
 These are all the ingredients we need to formulate the GEF ODEs. We can combine them using the `.solver.GEFSolver` class factory:
 
@@ -486,7 +486,7 @@ These are all the ingredients we need to formulate the GEF ODEs. We can combine 
 from geff.solver import GEFSolver
 
 solver = GEFSolver(initial_conditions, update_values, timestep, quantities)
-``` 
+```
 
 > **Note**: This is just a basic `GEFSolver`. You can also define `Event` objects for a solver.
 > An `Event` will check for a certain condition while the ODEs are being solved, and can terminate the solver if the condition is met.
@@ -512,8 +512,8 @@ First, we need to declare what input our GEF model expects from the user.
 There are two constants, $H$ and $\xi$, and the user should provide their values:
 ```python
 model_input = [H, xi]
-``` 
-Our model does not require other input; $\mathcal{F}_{\mathcal{X}}^{(n)}$ is initially set to zero, and $k_h(0)$ is determined from $\xi$ and $H$. 
+```
+Our model does not require other input; $\mathcal{F}_{\mathcal{X}}^{(n)}$ is initially set to zero, and $k_h(0)$ is determined from $\xi$ and $H$.
 
 The last step is to define the units of our GEF model based on the user input. This is achieved by the `define_units` function:
 ```python
@@ -521,7 +521,7 @@ def define_units(H):
     # The characteristic inverse time scale is the constant Hubble rate in Planck units
     freq = H
     # The characteristic energy scale is the Planck mass (in Planck units)
-    amp = 1. 
+    amp = 1.
     return freq, amp
 ```
 The arguments of `define_units` must be a subset of `model_input`. In this case, we only need the Hubble rate, `H` to define our unit system:
@@ -537,7 +537,7 @@ from geff import compile_model
 # Here, we assume you have saved your model as "tutorial.py"
 import tutorial
 
-# Pre-defined models can be initialized by strings, 
+# Pre-defined models can be initialized by strings,
 # for your own model, initialize by passing the module itself to compile_model
 TutorialGEF = compile_model(tutorial)
 
@@ -587,9 +587,9 @@ von Eckardstein, R. (2025). GEFF: The Gradient Expansion Formalism Factory - A t
   mermaid.registerLayoutLoaders(elkLayouts);
 </script>
 """
+
+from .bgtypes import BGSystem
 from .gef import compile_model
 from .mbm import GaugeSpec
-from .bgtypes import BGSystem
 
 __version__ = "0.1.1"
-

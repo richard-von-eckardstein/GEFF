@@ -95,7 +95,7 @@ gaugefield_docs = r"""
 
 
 DOCS = {
-    "module":r"""
+    "module": r"""
     This module defines base classes used throughout the GEFF module.
 
     These classes address the need to convert between numerical and physical units.
@@ -266,8 +266,7 @@ DOCS = {
     U.units = True
     ```
     """,
-
-    "BGSystem":"""
+    "BGSystem": """
     A collection of cosmological variables sharing a system of units.
 
     Instances of this class define two base unit systems,
@@ -279,8 +278,7 @@ DOCS = {
 
     This class is the fundamental building block of the GEFF code. 
     """,
-
-    "Quantity":r"""
+    "Quantity": r"""
     An object representing a cosmological quantity. 
 
     A cosmological quantity has a characteristic scaling with respect to a frequency scale (e.g., the Hubble rate at some reference time), and energy scale (e.g., the Planck mass).
@@ -296,17 +294,12 @@ DOCS = {
 
     This class is a parent of `Val` and `Func`.
     """,
-
-    "Val":val_docs,
-    "Variable":variable_docs,
-    "Constant":constant_docs,
-    
-    "define_var.CustomVar":variable_docs+bgvar_addendum,
-    "define_const.CustomConst":variable_docs+bgvar_addendum,
-
-    "Func":func_docs+ func_addendum,
-    "define_func.CustomFunc":val_docs+bgfunc_addendum,
-
-    "GaugeField":gaugefield_docs,
+    "Val": val_docs,
+    "Variable": variable_docs,
+    "Constant": constant_docs,
+    "define_var.CustomVar": variable_docs + bgvar_addendum,
+    "define_const.CustomConst": variable_docs + bgvar_addendum,
+    "Func": func_docs + func_addendum,
+    "define_func.CustomFunc": val_docs + bgfunc_addendum,
+    "GaugeField": gaugefield_docs,
 }
-
