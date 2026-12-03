@@ -70,8 +70,11 @@ select = [
     "PERF",   # Performance
 ]
 
+
 ignore = [
     "E501",   # Line length, handled where possible by the formatter
+    "N803",  # Allow scientific notation in arguments
+    "N806",  # Allow scientific notation in local variables
 ]
 
 fixable = ["ALL"]
@@ -84,3 +87,11 @@ quote-style = "double"
 indent-style = "space"
 skip-magic-trailing-comma = false
 line-ending = "auto"
+
+[tool.ruff.lint.per-file-ignores]
+"*.ipynb" = [
+    "E402",   # Imports not at the top of a cell
+    "F401",   # Unused imports
+    "F841",   # Unused local variables
+    "N",      # Naming conventions
+]

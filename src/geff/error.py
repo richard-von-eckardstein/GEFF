@@ -15,7 +15,7 @@ class GEFError:
         spec: GaugeSpec,
         references: tuple = ("E", "B", "G"),
         cutoff: str = "kh",
-        binning: None | int = 5,
+        binning: int | None = 5,
         threshold: float = 0.025,
         verbose: bool = True,
         **integrator_kwargs,
@@ -48,14 +48,14 @@ class GEFError:
     ):
         self._log("Estimating GEF error based on mode-by-mode solution...")
 
-        FMbM = spec.integrate(bg, n=0, cutoff=cutoff, **integrator_kwargs)
-        Fref = self._get_reference_values(bg, spec, cutoff)
+        gf_mbm = spec.integrate(bg, n=0, cutoff=cutoff, **integrator_kwargs)
+        gf_gef = self._get_reference_values(bg, spec, cutoff)
 
         errors = np.minimum(
-            1e3, np.abs(FMbM[:, :, 0] - Fref) / np.maximum(np.abs(Fref), 1e-20)
+            1e3, np.abs(gf_mbm[:, :, 0] - gf_gef) / np.maximum(np.abs(gf_gef), 1e-20)
         )
 
-        return dict(zip(self.references, errors.T))
+        return dict(zip(self.references, errors.T, strict=True))
 
     def _get_reference_values(self, bg: BGSystem, spec: GaugeSpec, cutoff: str = "kh"):
         units = bg.units
@@ -65,7 +65,7 @@ class GEFError:
             scale = getattr(bg, cutoff)
             factor = (np.exp(bg.N) / scale) ** 4
 
-            Fref = np.column_stack(
+            gf_gef = np.column_stack(
                 [getattr(bg, ref) * factor for ref in self.references]
             )
 
@@ -73,9 +73,9 @@ class GEFError:
             bl, mask = spec._check_overlap(bg.t)
 
             if bl:
-                return Fref[mask]
+                return gf_gef[mask]
 
-            return CubicSpline(bg.t, Fref, axis=0)(spec["t"])
+            return CubicSpline(bg.t, gf_gef, axis=0)(spec["t"])
 
         finally:
             bg.units = units
@@ -194,7 +194,7 @@ class _ProcessedError(Mapping):
 
         errors = {
             name: np.array(
-                [err[start:stop].mean() for start, stop in zip(starts, stops)]
+                [err[start:stop].mean() for start, stop in zip(starts, stops, strict=True)]
             )
             for name, err in raw.items()
         }

@@ -37,8 +37,10 @@ class DevDataSet:
         m = 6e-6
         phi = 15.55
         dphi = -np.sqrt(2 / 3) * m
-        V = lambda x: 1 / 2 * m**2 * x**2
-        dV = lambda x: m**2 * x
+        def V(x):
+            return 1 / 2 * m**2 * x**2
+        def dV(x):
+            return m**2 * x
 
         indic = {"phi": phi, "dphi": dphi, "V": V, "dV": dV, "beta": self.beta}
 

@@ -72,7 +72,7 @@ from geff.utility.eom import (
     conductivities_mixed,
     ddelta,
     dlnkh_schwinger,
-    drhoChi,
+    drho_chi,
     friedmann,
     gauge_field_ode_schwinger,
     klein_gordon,
@@ -88,7 +88,7 @@ settings = {"picture": "mixed"}
 
 Possible settings are "mixed", "electric", "magnetic".
 
-Determines if conductivities are computed assuming collinear E&M fields 
+Determines if conductivities are computed assuming collinear E&M fields
 ("electric", "magnetic") or not ("mixed").
 """
 
@@ -245,7 +245,7 @@ def compute_timestep(t, y, sys, atol=1e-20, rtol=1e-6):
 
     # the other derivatives are straight forwards
     dydt[4] = ddelta(sys.delta, sys.sigmaE)
-    dydt[5] = drhoChi(sys.rhoChi, sys.E, sys.G, sys.sigmaE, sys.sigmaB, sys.H)
+    dydt[5] = drho_chi(sys.rhoChi, sys.E, sys.G, sys.sigmaE, sys.sigmaB, sys.H)
 
     # compute boundary terms and then the gauge-field bilinear ODEs
     Fcol = y[6:].shape[0] // 3

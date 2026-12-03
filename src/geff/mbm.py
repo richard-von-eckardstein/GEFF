@@ -1,5 +1,6 @@
+from __future__ import annotations
+
 from collections.abc import Callable
-from types import NoneType
 from typing import ClassVar
 
 import numpy as np
@@ -60,8 +61,8 @@ class GaugeSpec(dict):
             the imported spectrum
         """
         if format == "old":
-            input_df = pd.read_table(path, sep=",")
-            dataAp = input_df.values
+            input_df = pd.read_csv(path, sep=",")
+            dataAp = input_df.to_numpy()
 
             x = np.arange(3, dataAp.shape[1], 4)
 
@@ -164,7 +165,7 @@ class GaugeSpec(dict):
         return spec_slice
 
     def integrate(
-        self, BG: BGSystem, n: int = 0, cutoff="kh", **IntegratorKwargs
+        self, bg: BGSystem, n: int = 0, cutoff="kh", **integrator_kwargs
     ) -> np.ndarray:
         r"""
         Compute the three integrals $\mathcal{F}_\mathcal{X}^{(n)}(t)$ for $\mathcal{X} = \mathcal{E}, \mathcal{B},\mathcal{G}$ for fixed $n$ and each time $t$ in the spectrum.
@@ -173,13 +174,13 @@ class GaugeSpec(dict):
 
         Parameters
         ----------
-        BG : BGSystem
+        bg : BGSystem
             a system containing the UV cut-off, $k_{\rm UV}(t)$
         n : int
             the integer $n$
         cutoff : str
             the name under which the UV-cutoff is stored in `BG`
-        **IntegratorKwargs :  kwargs
+        **integrator_kwargs :  kwargs
             passed to `SpecSlice.integrate_slice`
 
 
@@ -190,18 +191,18 @@ class GaugeSpec(dict):
             The first index corresponds to time $t$, the second index to $\mathcal{X}$, the third index is the integral result (at 0) and its error (at 1).
         """
 
-        self._add_cutoff(BG, cutoff)
+        self._add_cutoff(bg, cutoff)
 
         tdim = self.get_dim()["tdim"]
 
-        FMbM = np.zeros((tdim, 3, 2))
+        gf_mbm = np.zeros((tdim, 3, 2))
         for i in range(tdim):
             spec_slice = self.tslice(i)
-            FMbM[i, :] = spec_slice.integrate_slice(n=n, **IntegratorKwargs)
+            gf_mbm[i, :] = spec_slice.integrate_slice(n=n, **integrator_kwargs)
 
-        return FMbM
+        return gf_mbm
 
-    def merge_spectra(self, spec: "GaugeSpec"):
+    def merge_spectra(self, spec: GaugeSpec):
         """
         Combine two spectra with the same momenta $k$ but unequal times $t$.
 
@@ -230,7 +231,7 @@ class GaugeSpec(dict):
                 if key != "k":
                     self[key] = np.concatenate([self[key][:, :ind], spec[key]], axis=1)
 
-    def add_momenta(self, spec: "GaugeSpec"):
+    def add_momenta(self, spec: GaugeSpec):
         """
         Combine two spectra with the same times $t$ but unequal momenta $k$.
 
@@ -250,7 +251,7 @@ class GaugeSpec(dict):
 
         newks = []
         mds = ["Ap", "dAp", "Am", "dAm"]
-        newmodes = dict(zip(mds, [[] for i in mds]))
+        newmodes = dict(zip(mds, [[] for i in mds], strict=False))
 
         for i, k in enumerate(self["k"]):
             mask = np.where(k > spec["k"])[0]
@@ -302,20 +303,20 @@ class GaugeSpec(dict):
         else:
             return True, mask
 
-    def _add_cutoff(self, BG: BGSystem, cutoff="kh"):
-        units = BG.units
-        BG.units = False
+    def _add_cutoff(self, bg: BGSystem, cutoff="kh"):
+        units = bg.units
+        bg.units = False
 
-        scale = getattr(BG, cutoff)
+        scale = getattr(bg, cutoff)
 
-        bl, mask = self._check_overlap(BG.t)
+        bl, mask = self._check_overlap(bg.t)
 
         if bl:
             self["cut"] = scale[mask]
         else:
-            self["cut"] = CubicSpline(BG.t, scale)(self["t"])
+            self["cut"] = CubicSpline(bg.t, scale)(self["t"])
 
-        BG.units = units
+        bg.units = units
 
         return self["cut"]
 
@@ -410,8 +411,8 @@ class SpecSlice(dict):
 
 
 class BaseModeSolver:
-    _ode_dict: dict = {"a": "a", "H": "H", "xi": "xi"}
-    _bd_dict = {}
+    _ode_dict: ClassVar[dict] = {"a": "a", "H": "H", "xi": "xi"}
+    _bd_dict: ClassVar[dict] = {}
 
     cutoff: ClassVar[str] = "kh"
     r"""The name of $k_{\rm UV}(t)$ in the GEF solution."""
@@ -419,7 +420,7 @@ class BaseModeSolver:
     atol: ClassVar[float] = 1e-3
     """The default absolute tolerance used in `scipy.integrate.solve_ivp`"""
 
-    necessary_keys: ClassVar[set] = ["t", "N", "a", "H", "xi"] + [cutoff]
+    necessary_keys: ClassVar[set] = ["t", "N", "a", "H", "xi", cutoff]
     """The class expects these attributes in the `.bgtypes.BGSystem` passed on initialisation."""
 
     mode_equation = staticmethod(mode_equation_classic)
@@ -473,9 +474,7 @@ class BaseModeSolver:
                 value = getattr(sys, key).value
                 func = CubicSpline(self._t, value)
             elif isinstance(obj, Func):
-                arg_vals = []
-                for arg in obj.args:
-                    arg_vals.append(getattr(sys, arg.name))
+                arg_vals = [getattr(sys, arg.name) for arg in obj.args]
                 value = obj(*arg_vals)
                 func = CubicSpline(self._t, value)
             elif isinstance(obj, Constant):
@@ -509,7 +508,7 @@ class BaseModeSolver:
         sys.units = og_units
 
     def compute_spectrum(
-        self, nvals: int, t_interval: tuple | NoneType = None, **SolverKwargs
+        self, nvals: int, t_interval: tuple | None = None, **solver_kwargs
     ) -> GaugeSpec:
         r"""
         Evolve a gauge-field spectrum from Bunch-Davies initial conditions.
@@ -524,7 +523,7 @@ class BaseModeSolver:
            The number of modes $n$
         t_interval : tuple or None
             set $t_{\rm min}$ and $t_{\rm max}$. If None, $t_{\rm min}$ is given by $10^4 k_{\rm UV}(t_{min}) = k_{\rm UV}(0)$ and $t_{\rm max} = \max t$.
-        **SolverKwargs : kwargs
+        **solver_kwargs : kwargs
             tolerance parameters`atol` and `rtol` passed to `solve_ivp` (default: `atol=self.atol`, `rtol=1e-5`)
 
         Returns
@@ -541,7 +540,7 @@ class BaseModeSolver:
 
         modes = np.array(
             [
-                self._evolve_from_bd(k, tstart[i], **SolverKwargs)
+                self._evolve_from_bd(k, tstart[i], **solver_kwargs)
                 for i, k in enumerate(ks)
             ]
         )
@@ -561,7 +560,7 @@ class BaseModeSolver:
         return spec
 
     def update_spectrum(
-        self, spec: GaugeSpec, tstart: float, **SolverKwargs
+        self, spec: GaugeSpec, tstart: float, **solver_kwargs
     ) -> GaugeSpec:
         r"""
         Update an existing gauge-field spectrum starting from $t_{\rm start}$
@@ -576,7 +575,7 @@ class BaseModeSolver:
            the spectrum which is to be updated
         tstart : float
             the starting time $t_{\rm start}$
-        **SolverKwargs : kwargs
+        **solver_kwargs : kwargs
             as in `compute_spectrum`
 
         Returns
@@ -604,7 +603,7 @@ class BaseModeSolver:
         new = np.flatnonzero(ks >= k_start)
 
         if len(old) == 0:
-            return self.compute_spectrum(len(ks), **SolverKwargs)
+            return self.compute_spectrum(len(ks), **solver_kwargs)
 
         # Estimate logarithmic momentum density.
         kref = ks[new] if len(new) >= 2 else ks
@@ -627,7 +626,7 @@ class BaseModeSolver:
         modes = []
         for i, k in enumerate(kold):
             if tvac[i] > teval[0]:
-                mode = self._evolve_from_bd(k, tvac[i], **SolverKwargs)
+                mode = self._evolve_from_bd(k, tvac[i], **solver_kwargs)
                 modes.append(np.asarray(mode)[:, -len(teval) :])
             else:
                 yini = np.array(
@@ -643,7 +642,7 @@ class BaseModeSolver:
                     ]
                 )
 
-                modes.append(self._evolve_mode(tstart, yini, k, teval, **SolverKwargs))
+                modes.append(self._evolve_mode(tstart, yini, k, teval, **solver_kwargs))
 
         modes = np.array(modes)
 
@@ -660,40 +659,13 @@ class BaseModeSolver:
 
         if n_newmodes > 0:
             newspec = self.compute_spectrum(
-                n_newmodes, t_interval=(tstart, tend), **SolverKwargs
+                n_newmodes, t_interval=(tstart, tend), **solver_kwargs
             )
             # Add new modes
             spec.add_momenta(newspec)
 
         return spec
 
-        """
-        def EvolveSpectrum(self, spec : GaugeSpec, Nstart, Nstep : float=0.1, atol : float|None=None, rtol : float=1e-5) -> GaugeSpec:
-            Neval = np.arange(Nstart, max(self.__N), Nstep)
-            teval = CubicSpline(self.__N, self.__t)(Neval)
-
-            indstart = np.where(spec["N"]<Nstart)[0][-1]
-            startspec = spec.tslice(indstart)
-
-            klen = len(spec["k"])
-
-            vecode = np.vectorize(lambda t, y, k: self.mode_equation(t, y, k, **self._ode_kwargs),
-                                    excluded={0, "t"},
-                                signature="(8,n),(n)->(8,n)",
-                                )
-            def ode(t, y):
-                #(k,8) to reshape correctly
-                #transposing to match signature of vecode
-                y = y.reshape(klen,8).T
-                #transposing result s.t. dydt.shape=(k,8)
-                dydt  = vecode(t, y, spec["k"]).T
-                #reshape is correct again
-                return dydt.reshape(8*klen)
-            
-        spec.merge_spectra(GaugeSpec(newspec))
-
-            return spec
-        """
 
     def _evolve_from_bd(
         self, k: float, tstart: float, atol: float | None = None, rtol: float = 1e-5
@@ -935,13 +907,13 @@ def ModeSolver(
 
         # Overwrite class attibutes of ModeByMode with new mode equations, boundary conditions and default tolerances.
         mode_equation = staticmethod(new_mode_eq)
-        _ode_dict = {attr.name: kwarg for kwarg, attr in ode_keys.items()}
+        _ode_dict: ClassVar[dict] = {attr.name: kwarg for kwarg, attr in ode_keys.items()}
 
         initialise_in_bd = staticmethod(new_bd_init)
-        _bd_dict = {attr.name: kwarg for kwarg, attr in init_keys.items()}
+        _bd_dict: ClassVar[dict] = {attr.name: kwarg for kwarg, attr in init_keys.items()}
         cutoff = new_cutoff
 
-        necessary_keys = list(
+        necessary_keys: ClassVar[list] = list(
             {"t", "N", new_cutoff}.union(set(_ode_dict.keys())).union(
                 set(_bd_dict.keys())
             )

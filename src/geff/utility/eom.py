@@ -120,7 +120,7 @@ def gauge_field_ode(
     F: np.ndarray,
     a: float,
     kh: float,
-    sclrCpl: float,
+    scalar_coupling: float,
     W: np.ndarray,
     dlnkhdt: float,
     L: int = 10,
@@ -141,7 +141,7 @@ def gauge_field_ode(
         the scale factor, $a$
     kh : float
         the instability scale $k_{\rm h}$
-    sclrCpl : float
+    scalar_coupling : float
         the inflaton gauge-field coupling, $2H\xi$
     W : NDarray
         boundary terms, shape (3,2)
@@ -156,19 +156,19 @@ def gauge_field_ode(
         the time derivative of [$\mathcal{F}_\mathcal{E}^{(n)}$, $\mathcal{F}_\mathcal{B}^{(n)}$, $\mathcal{F}_\mathcal{G}^{(n)}$], shape (3,ntr)
     """
 
-    FE = F[:, 0]
-    FB = F[:, 1]
-    FG = F[:, 2]
+    fe = F[:, 0]
+    fb = F[:, 1]
+    fg = F[:, 2]
 
     scale = kh / a
 
     W[2, 1] = -W[2, 1]
 
-    ns = np.arange(0, FE.shape[0])
+    ns = np.arange(0, fe.shape[0])
 
     lams = (-1) ** ns
 
-    bdrF = (
+    bdr_f = (
         dlnkhdt
         / (4 * np.pi**2)
         * (
@@ -177,45 +177,45 @@ def gauge_field_ode(
         )
     )
 
-    dFdt = np.zeros_like(bdrF)
+    dfdt = np.zeros_like(bdr_f)
 
-    dFdt[:-1, 0] = (
-        bdrF[:-1, 0]
-        - (4 + ns[:-1]) * dlnkhdt * FE[:-1]
-        - 2 * scale * FG[1:]
-        + 2 * sclrCpl * FG[:-1]
+    dfdt[:-1, 0] = (
+        bdr_f[:-1, 0]
+        - (4 + ns[:-1]) * dlnkhdt * fe[:-1]
+        - 2 * scale * fg[1:]
+        + 2 * scalar_coupling * fg[:-1]
     )
-    dFdt[:-1, 1] = bdrF[:-1, 1] - (4 + ns[:-1]) * dlnkhdt * FB[:-1] + 2 * scale * FG[1:]
-    dFdt[:-1, 2] = (
-        bdrF[:-1, 2]
-        - (4 + ns[:-1]) * dlnkhdt * FG[:-1]
-        + scale * (FE[1:] - FB[1:])
-        + sclrCpl * FB[:-1]
+    dfdt[:-1, 1] = bdr_f[:-1, 1] - (4 + ns[:-1]) * dlnkhdt * fb[:-1] + 2 * scale * fg[1:]
+    dfdt[:-1, 2] = (
+        bdr_f[:-1, 2]
+        - (4 + ns[:-1]) * dlnkhdt * fg[:-1]
+        + scale * (fe[1:] - fb[1:])
+        + scalar_coupling * fb[:-1]
     )
 
     # truncation conditions:
-    L = FE.shape[0] // 5
+    L = fe.shape[0] // 5
     ls = np.arange(1, L + 1, 1)
     facl = np.array([math.comb(L, j) for j in range(1, L + 1)])
-    FEtr = np.sum((-1) ** (ls - 1) * facl * FE[-2 * ls], axis=0)
-    FBtr = np.sum((-1) ** (ls - 1) * facl * FB[-2 * ls], axis=0)
-    FGtr = np.sum((-1) ** (ls - 1) * facl * FG[-2 * ls], axis=0)
+    fetr = np.sum((-1) ** (ls - 1) * facl * fe[-2 * ls], axis=0)
+    fbtr = np.sum((-1) ** (ls - 1) * facl * fb[-2 * ls], axis=0)
+    fgtr = np.sum((-1) ** (ls - 1) * facl * fg[-2 * ls], axis=0)
 
-    dFdt[-1, 0] = (
-        bdrF[-1, 0]
-        - (4 + ns[-1]) * dlnkhdt * FE[-1]
-        - 2 * scale * FGtr
-        + 2 * sclrCpl * FG[-1]
+    dfdt[-1, 0] = (
+        bdr_f[-1, 0]
+        - (4 + ns[-1]) * dlnkhdt * fe[-1]
+        - 2 * scale * fgtr
+        + 2 * scalar_coupling * fg[-1]
     )
-    dFdt[-1, 1] = bdrF[-1, 1] - (4 + ns[-1]) * dlnkhdt * FB[-1] + 2 * scale * FGtr
-    dFdt[-1, 2] = (
-        bdrF[-1, 2]
-        - (4 + ns[-1]) * dlnkhdt * FG[-1]
-        + scale * (FEtr - FBtr)
-        + sclrCpl * FB[-1]
+    dfdt[-1, 1] = bdr_f[-1, 1] - (4 + ns[-1]) * dlnkhdt * fb[-1] + 2 * scale * fgtr
+    dfdt[-1, 2] = (
+        bdr_f[-1, 2]
+        - (4 + ns[-1]) * dlnkhdt * fg[-1]
+        + scale * (fetr - fbtr)
+        + scalar_coupling * fb[-1]
     )
 
-    return dFdt
+    return dfdt
 
 
 def dlnkh_schwinger(
@@ -297,15 +297,15 @@ def ddelta(delta: float, sigmaE: float) -> float:
     return -delta * sigmaE
 
 
-def drhoChi(
-    rhoChi: float, E: float, G: float, sigmaE: float, sigmaB: float, H: float
+def drho_chi(
+    rho_chi: float, E: float, G: float, sigmaE: float, sigmaB: float, H: float
 ) -> float:
     r"""
     Calculate the derivative of the fermion energy density.
 
     Parameters
     ----------
-    rhoChi : float
+    rho_chi : float
         the fermion energy density, $\rho_{\chi}$
     E : float
         the electric field expecation value, $\langle \boldsymbol{E}^2 \rangle$
@@ -323,14 +323,14 @@ def drhoChi(
     float
         the time derivative of rhoChi
     """
-    return sigmaE * E - sigmaB * G - 4 * H * rhoChi
+    return sigmaE * E - sigmaB * G - 4 * H * rho_chi
 
 
 def gauge_field_ode_schwinger(
     F: np.ndarray,
     a: float,
     kh: float,
-    sclrCpl: float,
+    scalar_coupling: float,
     sigmaE: float,
     delta: float,
     W: np.ndarray,
@@ -354,7 +354,7 @@ def gauge_field_ode_schwinger(
         the scale factor, $a$
     kh : float
         the instability scale $k_{\rm h}$
-    sclrCpl : float
+    scalar_coupling : float
         the inflaton gauge-field coupling, $2H\xi_{\rm eff}$
     delta : float
         cumulative electric damping, $\Delta$
@@ -370,19 +370,19 @@ def gauge_field_ode_schwinger(
     dFdt : NDArray
         the time derivative of [$\mathcal{F}_\mathcal{E}^{(n)}$, $\mathcal{F}_\mathcal{B}^{(n)}$, $\mathcal{F}_\mathcal{G}^{(n)}$], shape (3,ntr)
     """
-    FE = F[:, 0]
-    FB = F[:, 1]
-    FG = F[:, 2]
+    fe = F[:, 0]
+    fb = F[:, 1]
+    fg = F[:, 2]
 
     scale = kh / a
 
     W[2, 1] = -W[2, 1]
 
-    ns = np.arange(0, FE.shape[0])
+    ns = np.arange(0, fe.shape[0])
 
     lams = (-1) ** ns
 
-    bdrF = (
+    bdr_f = (
         dlnkhdt
         * delta
         / (4 * np.pi**2)
@@ -392,51 +392,51 @@ def gauge_field_ode_schwinger(
         )
     )
 
-    dFdt = np.zeros(bdrF.shape)
+    dfdt = np.zeros(bdr_f.shape)
 
-    dFdt[:-1, 0] = (
-        bdrF[:-1, 0]
-        - (4 + ns[:-1]) * dlnkhdt * FE[:-1]
-        - 2 * sigmaE * FE[:-1]
-        - 2 * scale * FG[1:]
-        + 2 * sclrCpl * FG[:-1]
+    dfdt[:-1, 0] = (
+        bdr_f[:-1, 0]
+        - (4 + ns[:-1]) * dlnkhdt * fe[:-1]
+        - 2 * sigmaE * fe[:-1]
+        - 2 * scale * fg[1:]
+        + 2 * scalar_coupling * fg[:-1]
     )
-    dFdt[:-1, 1] = bdrF[:-1, 1] - (4 + ns[:-1]) * dlnkhdt * FB[:-1] + 2 * scale * FG[1:]
-    dFdt[:-1, 2] = (
-        bdrF[:-1, 2]
-        - (4 + ns[:-1]) * dlnkhdt * FG[:-1]
-        - sigmaE * FG[:-1]
-        + scale * (FE[1:] - FB[1:])
-        + sclrCpl * FB[:-1]
+    dfdt[:-1, 1] = bdr_f[:-1, 1] - (4 + ns[:-1]) * dlnkhdt * fb[:-1] + 2 * scale * fg[1:]
+    dfdt[:-1, 2] = (
+        bdr_f[:-1, 2]
+        - (4 + ns[:-1]) * dlnkhdt * fg[:-1]
+        - sigmaE * fg[:-1]
+        + scale * (fe[1:] - fb[1:])
+        + scalar_coupling * fb[:-1]
     )
 
     # truncation conditions:
     ls = np.arange(1, L + 1, 1)
     facl = np.array([math.comb(L, j) for j in range(1, L + 1)])
-    FEtr = np.sum(
-        (-1) ** (ls - 1) * facl * FE[-2 * ls], axis=0
+    fetr = np.sum(
+        (-1) ** (ls - 1) * facl * fe[-2 * ls], axis=0
     )  # -2*ls instead of -2*ls+1 since -1 is ntr not ntr-1
-    FBtr = np.sum((-1) ** (ls - 1) * facl * FB[-2 * ls], axis=0)
-    FGtr = np.sum((-1) ** (ls - 1) * facl * FG[-2 * ls], axis=0)
+    fbtr = np.sum((-1) ** (ls - 1) * facl * fb[-2 * ls], axis=0)
+    fgtr = np.sum((-1) ** (ls - 1) * facl * fg[-2 * ls], axis=0)
 
     # bilinears at truncation order ntr
-    dFdt[-1, 0] = (
-        bdrF[-1, 0]
-        - (4 + ns[-1]) * dlnkhdt * FE[-1]
-        - 2 * sigmaE * FE[-1]
-        - 2 * scale * FGtr
-        + 2 * sclrCpl * FG[-1]
+    dfdt[-1, 0] = (
+        bdr_f[-1, 0]
+        - (4 + ns[-1]) * dlnkhdt * fe[-1]
+        - 2 * sigmaE * fe[-1]
+        - 2 * scale * fgtr
+        + 2 * scalar_coupling * fg[-1]
     )
-    dFdt[-1, 1] = bdrF[-1, 1] - (4 + ns[-1]) * dlnkhdt * FB[-1] + 2 * scale * FGtr
-    dFdt[-1, 2] = (
-        bdrF[-1, 2]
-        - (4 + ns[-1]) * dlnkhdt * FG[-1]
-        - sigmaE * FG[-1]
-        + scale * (FEtr - FBtr)
-        + sclrCpl * FB[-1]
+    dfdt[-1, 1] = bdr_f[-1, 1] - (4 + ns[-1]) * dlnkhdt * fb[-1] + 2 * scale * fgtr
+    dfdt[-1, 2] = (
+        bdr_f[-1, 2]
+        - (4 + ns[-1]) * dlnkhdt * fg[-1]
+        - sigmaE * fg[-1]
+        + scale * (fetr - fbtr)
+        + scalar_coupling * fb[-1]
     )
 
-    return dFdt
+    return dfdt
 
 
 def conductivities_collinear(
@@ -549,7 +549,7 @@ def conductivities_mixed(
 
         Eprime = np.sqrt((E - B + Sigma) / 2)
         Bprime = np.sqrt((B - E + Sigma) / 2)
-        Sum = E + B + Sigma
+        sum = E + B + Sigma
 
         C = 41 / 12
 
@@ -557,7 +557,7 @@ def conductivities_mixed(
             C
             * gmu**3
             / (6 * np.pi**2)
-            / (np.sqrt(Sigma * Sum) * H * np.tanh(np.pi * Bprime / Eprime))
+            / (np.sqrt(Sigma * sum) * H * np.tanh(np.pi * Bprime / Eprime))
         )
 
         ks = C ** (1 / 3) * gmu * Eprime ** (1 / 2) * a

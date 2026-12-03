@@ -70,7 +70,7 @@ from geff.utility.eom import (
     conductivities_collinear,
     conductivities_mixed,
     dlnkh,
-    drhoChi,
+    drho_chi,
     friedmann,
     gauge_field_ode_schwinger,
     klein_gordon,
@@ -253,7 +253,7 @@ def compute_timestep(t, y, sys, atol=1e-20, rtol=1e-6):
     dydt[3] = dlnkhdt
 
     # ode for rhoChi
-    dydt[4] = drhoChi(sys.rhoChi, sys.E, sys.G, sys.sigmaE, sys.sigmaB, sys.H)
+    dydt[4] = drho_chi(sys.rhoChi, sys.E, sys.G, sys.sigmaE, sys.sigmaB, sys.H)
 
     # compute boundary terms and then the gauge-field bilinear ODEs
     Fcol = y[5:].shape[0] // 3

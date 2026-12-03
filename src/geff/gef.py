@@ -78,7 +78,7 @@ class BaseGEF:
         try:
             self.GEFSolver(initial_data)
         except Exception:
-            raise ModelError("Initializing the GEFSolver returned an error.")
+            raise ModelError("Initializing the GEFSolver returned an error.") from None
 
     @classmethod
     def print_input(cls):
@@ -200,15 +200,15 @@ class BaseGEF:
                 print(
                     "Using last successful GEF solution to compute gauge-field mode functions."
                 )
-                MbM = self.ModeSolver(vals)
+                mbm = self.ModeSolver(vals)
 
                 # Add rtol method to MbM, store rtol as class attribute
                 rtol = solver.settings["rtol"]
 
                 if resume_mbm and attempt > 1:
-                    spec = MbM.update_spectrum(spec, t_reinit, rtol=rtol)
+                    spec = mbm.update_spectrum(spec, t_reinit, rtol=rtol)
                 else:
-                    spec = MbM.compute_spectrum(nmodes, rtol=rtol)
+                    spec = mbm.compute_spectrum(nmodes, rtol=rtol)
                 print("Performing mode-by-mode comparison with GEF results.")
 
                 agreement, reinit_spec, error = self.mbm_crosscheck(
@@ -336,12 +336,12 @@ class BaseGEF:
         reinit_slice : SpecSlice
             the spectrum with which the GEF solver is re-initialized.
         """
-        GFs = self.GEFSolver.known_variables["gauge"]
+        gfs = self.GEFSolver.known_variables["gauge"]
         agreement = True
 
-        for GF in GFs:
-            ref = [a.name for a in GF.zeros]
-            cut = GF.cutoff.name
+        for gf in gfs:
+            ref = [a.name for a in gf.zeros]
+            cut = gf.cutoff.name
 
             error = GEFError(
                 vals, spec, ref, cut, binning, err_thr, **integrator_kwargs
@@ -407,7 +407,7 @@ class BaseGEF:
         return newsys
 
 
-def compile_model(modelname: str, settings: dict = {}):
+def compile_model(modelname: str, settings: dict | None = None):
     """
     Define a custom subclass of BaseGEF adapted to a new GEF model.
 
@@ -415,8 +415,8 @@ def compile_model(modelname: str, settings: dict = {}):
     ----------
     modelname : str
         The name of the GEF model or a full dotted import path (e.g., "path.to.module").
-    settings : dict
-        a dictionary of settings used by the model
+    settings : dict | None
+        a dictionary of settings used by the model.
 
     Returns
     -------
@@ -424,13 +424,12 @@ def compile_model(modelname: str, settings: dict = {}):
         a custom subclass of BaseGEF
 
     """
+    if settings is None:
+        settings = {}
     model = load_model(modelname, settings)
     signature = [inspect.Parameter("self", inspect.Parameter.POSITIONAL_ONLY)]
     for val in model.model_input:
-        if issubclass(val, Func):
-            annotation = Callable
-        else:
-            annotation = float
+        annotation = Callable if issubclass(val, Func) else float
         signature.append(
             inspect.Parameter(
                 val.name, inspect.Parameter.KEYWORD_ONLY, annotation=annotation

@@ -32,9 +32,9 @@ h: float = 0.674
 H0: float = h * 100 * nat.convert(nat.km * nat.s ** (-1) * nat.Mpc ** (-1), nat.GeV)
 """The Hubble rate today (in GeV)."""
 
-gtab = pd.read_table(
+gtab = pd.read_csv(
     os.path.join(basepath, "../data/eff_dof.dat"), sep=" ", comment="#"
-).values.T
+).to_numpy().T
 gdic = {"T": gtab[0, :], "f": gtab[1, :], "grho": gtab[2, :], "gs": gtab[3, :]}
 
 

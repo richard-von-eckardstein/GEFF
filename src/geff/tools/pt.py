@@ -131,7 +131,7 @@ class PowSpecT:
             "ind-,--": [],
         }
 
-        GWpols = [("+", 1), ("-", -1)]
+        gw_pols = [("+", 1), ("-", -1)]
 
         gaugepols = [
             (("+", 1), ("+", 1)),
@@ -151,15 +151,15 @@ class PowSpecT:
                 uk, _ = self.compute_homogeneous(
                     k, tstart, tgrid, atol=atols[0], rtol=rtols[0]
                 )
-                Green = self.compute_green(
+                green = self.compute_green(
                     k, uk, tstart, tgrid, indend, atol=atols[1], rtol=rtols[1]
                 )
 
                 PT["vac"].append(self.compute_ptvac(k, uk[indend]))
 
-                for lgrav in GWpols:
+                for lgrav in gw_pols:
                     for mu in gaugepols:
-                        GWpol = lgrav[1]
+                        gw_pol = lgrav[1]
 
                         Ax = GaugeModes[mu[0][0]][0]
                         dAx = GaugeModes[mu[0][0]][1]
@@ -174,10 +174,10 @@ class PowSpecT:
                             PT[f"ind{lgrav[0]},{mu[0][0]}{mu[1][0]}"].append(
                                 self.compute_ptind(
                                     k,
-                                    GWpol,
+                                    gw_pol,
                                     Ngrid,
                                     indend,
-                                    Green,
+                                    green,
                                     pgrid,
                                     lx,
                                     Ax,
@@ -255,12 +255,12 @@ class PowSpecT:
             return self.tensor_mode_eq(y, k, self._Hf(t), self._af(t))
 
         # Initialise the modes in Bunch Davies
-        Zini = np.array([1, -(10 ** (-5 / 2)), 0, -1])
+        zini = np.array([1, -(10 ** (-5 / 2)), 0, -1])
 
         sol = solve_ivp(
             ode,
             [tvac, tend],
-            Zini,
+            zini,
             t_eval=teval[istart:],
             method="RK45",
             atol=atol,
@@ -382,13 +382,13 @@ class PowSpecT:
         )
 
         # For numerical stability, only solve the EoM for the Green function until t' = tvac. Afterwards, compute it directly from the vacuum modes.
-        GreenN = np.zeros(teval.shape)
-        GreenN[istart : ind + 1] = solA.y[0, :][::-1]
-        GreenN[:istart] = ((uk[ind].conjugate() * uk).imag * self._af(teval) ** 2)[
+        greenN = np.zeros(teval.shape)
+        greenN[istart : ind + 1] = solA.y[0, :][::-1]
+        greenN[:istart] = ((uk[ind].conjugate() * uk).imag * self._af(teval) ** 2)[
             :istart
         ]
 
-        return GreenN
+        return greenN
 
     @staticmethod
     def green_ode(y: np.ndarray, k: float, H: float, a: float) -> np.ndarray:
@@ -497,11 +497,11 @@ class PowSpecT:
 
         Return
         ------
-        PTvac : NDArray
+        pt_vac : NDArray
             the vacuum tensor power spectrum
         """
-        PTvac = 2 * (k * self._omega) ** 2 / (np.pi**2) * abs(uk) ** 2
-        return PTvac
+        pt_vac = 2 * (k * self._omega) ** 2 / (np.pi**2) * abs(uk) ** 2
+        return pt_vac
 
     def compute_ptind(
         self,
@@ -509,7 +509,7 @@ class PowSpecT:
         lgrav: float,
         Ngrid: np.ndarray,
         ind: int,
-        GreenN: np.ndarray,
+        greenN: np.ndarray,
         pgrid: np.ndarray,
         l1: float,
         A1: np.ndarray,
@@ -536,7 +536,7 @@ class PowSpecT:
             $e$-folds $\log a$
         ind : integer
             the power spectrum is computed at $t$ corresponding to `Ngrid[ind]`
-        GreenN : NDArray
+        greenN : NDArray
             the Green function $kG_k(t, s)$ with $s$ corresponding to `Ngrid`
         pgrid : NDArray
             momenta $p$ for the mode functions $A_\mu(s,p)$
@@ -551,7 +551,7 @@ class PowSpecT:
 
         Returns
         -------
-        PTind : float
+        pt_ind : float
             the gauge-field induced tensor power spectrum
         """
 
@@ -585,7 +585,7 @@ class PowSpecT:
         def dAfuncy(x):
             return dAy_rad(x) * np.exp(1j * dAy_phase(x))
 
-        IntOuter = []
+        int_outer = []
         for logA in logAs:
             A = np.exp(logA)
             Blow = cutIR - A
@@ -598,7 +598,7 @@ class PowSpecT:
                     Bhigh = 0.5
             Bs = np.linspace(Blow, Bhigh, momgrid)[1:-1]
 
-            IntInner = np.zeros(Bs.shape)
+            int_inner = np.zeros(Bs.shape)
 
             for j, B in enumerate(Bs):
                 Ax = Afuncx(np.log(k * (A + B)))
@@ -625,17 +625,17 @@ class PowSpecT:
                     * k
                     / (np.exp(3 * Ngrid) * HN)
                 )
-                timeintegrand = GreenN * val * mom
+                timeintegrand = greenN * val * mom
 
                 timeintre = trapezoid(timeintegrand[:ind].real, Ngrid[:ind])
 
                 timeintim = trapezoid(timeintegrand[:ind].imag, Ngrid[:ind])
 
-                IntInner[j] = (timeintre**2 + timeintim**2) * A
+                int_inner[j] = (timeintre**2 + timeintim**2) * A
 
-            IntOuter.append(trapezoid(IntInner, Bs))
-        IntOuter = np.array(IntOuter)
+            int_outer.append(trapezoid(int_inner, Bs))
+        int_outer = np.array(int_outer)
 
-        PTind = trapezoid(IntOuter, logAs) / (16 * np.pi**4) * (k * self._omega) ** 4
+        pt_ind = trapezoid(int_outer, logAs) / (16 * np.pi**4) * (k * self._omega) ** 4
 
-        return PTind
+        return pt_ind

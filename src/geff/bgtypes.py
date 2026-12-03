@@ -189,10 +189,7 @@ class BGSystem:
             the list of names.
         """
 
-        names = []
-        for val in self.variable_list():
-            names.append(val.name)
-        return names
+        return [val.name for val in self.variable_list()]
 
     def constant_list(self) -> list["Constant"]:
         """
@@ -221,10 +218,7 @@ class BGSystem:
             the list of names.
         """
 
-        names = []
-        for val in self.constant_list():
-            names.append(val.name)
-        return names
+        return [val.name for val in self.constant_list()]
 
     def function_list(self) -> list["Func"]:
         """
@@ -253,10 +247,7 @@ class BGSystem:
             the list of names.
         """
 
-        names = []
-        for val in self.function_list():
-            names.append(val.name)
-        return names
+        return [val.name for val in self.function_list()]
 
     def remove(self, name: str):
         """
@@ -387,13 +378,13 @@ class BGSystem:
         # Check if file exists
         try:
             # Load from file
-            input_df = pd.read_table(path, sep=",")
+            input_df = pd.read_csv(path)
         except FileNotFoundError:
-            raise FileNotFoundError(f"No file found under '{path}'")
+            raise FileNotFoundError(f"No file found under '{path}'") from None
 
         # Dictionary for easy access using keys
 
-        data = dict(zip(input_df.columns[1:], input_df.values[:, 1:].T))
+        data = dict(zip(input_df.columns[1:], input_df.to_numpy()[:, 1:].T, strict=True))
 
         # Before starting to load, check that the file is compatible with the GEF setup.
         names = self.quantity_names()
@@ -624,11 +615,11 @@ class Func(Quantity):
         except TypeError:
             raise TypeError(
                 "The number of non-default arguments of 'func' needs to match 'len(self.args)'."
-            )
+            ) from None
         except ValueError:
             raise ValueError(
                 f"'func' must return a single value which can be converted to '{self.dtype}'"
-            )
+            ) from None
 
         self._basefunc = func
 
