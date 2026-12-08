@@ -10,6 +10,7 @@ def generate_docs(docs, namespace=None):
     if namespace is None:
         # Use the globals() of the caller if no namespace is provided
         import inspect
+
         namespace = inspect.currentframe().f_back.f_globals
 
     for name, docstring in docs.items():

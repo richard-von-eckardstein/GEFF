@@ -71,39 +71,39 @@ bgfunc_addendum = """
 
 gaugefield_docs = r"""
     $\newcommand{\bm}[1]{\boldsymbol{#1}}$
-    A low level class defining some basic properties of gauge-field bilinear towers.
+    A low-level class defining some basic properties of gauge-field bilinear towers.
 
     A gauge-field bilinear tower is defined as a collection of the following three objects,
 
     $$ \mathcal{F}_\mathcal{E}^{(n)} = \frac{a^4}{k_{{\rm UV}}^{n+4}}\langle \bm{E} \cdot \operatorname{rot}^n \bm{E}\rangle = \int\limits_{0}^{k_{{\rm UV}}(t)}\frac{{\rm d} k}{k} \frac{a^2 k^{n+3}}{2 \pi^2 k_{{\rm UV}}^{n+4}}  \sum_{\lambda}\lambda^n |\dot{A}_\lambda(t,k)|^2\, ,$$
     $$ \mathcal{F}_\mathcal{G}^{(n)} = -\frac{a^4}{2 k_{{\rm UV}}^{n+4}}\langle \bm{E} \cdot \operatorname{rot}^n \bm{B} + \bm{B} \cdot \operatorname{rot}^n \bm{E}\rangle = \int\limits_{0}^{k_{{\rm UV}}(t)} \frac{{\rm d} k}{k} \frac{a k^{n+4}}{2 \pi^2 k_{{\rm UV}}^{n+4}}\sum_{\lambda}\lambda^{n+1} \operatorname{Re}[\dot{A}_\lambda(t,k)A_\lambda^*(t,k)] \, ,$$
-    $$ \mathcal{F}_\mathcal{B}^{(n)} = \frac{a^4}{k_{{\rm UV}}^{n+4}}\langle \bm{E} \cdot \operatorname{rot}^n \bm{E}\rangle = \int\limits_{0}^{k_{{\rm UV}}(t)}\frac{{\rm d} k}{k} \frac{k^{n+5}}{2 \pi^{2}k_{{\rm UV}}^{n+4}} \sum_{\lambda}\lambda^n |A_\lambda(t,k)|^2 \, ,$$
+    $$ \mathcal{F}_\mathcal{B}^{(n)} = \frac{a^4}{k_{{\rm UV}}^{n+4}}\langle \bm{B} \cdot \operatorname{rot}^n \bm{B}\rangle = \int\limits_{0}^{k_{{\rm UV}}(t)}\frac{{\rm d} k}{k} \frac{k^{n+5}}{2 \pi^{2}k_{{\rm UV}}^{n+4}} \sum_{\lambda}\lambda^n |A_\lambda(t,k)|^2 \, ,$$
 
     here $k_{\rm UV}$ is a UV cutoff scale, $\bm{E}$ and $\bm{B}$ are electric and magnetic field operators,
       and $A_\lambda(t,k)$ is a gauge-field mode function. The integer $n$ varies between $0$ and a maximum value, $n_{\rm tr}$.
 
     The `GaugeField` class collects important information about the collection $\mathcal{F}_\mathcal{X}^{(n)}$.
-    The `GEFF` code needs to know, which `Variable` sets the UV cutoff scale, and
-    which `Variable`s correspond to the zero-order quantities, $\langle \bm{E}^2\rangle$, $\langle \bm{B}^2\rangle$, and $-\langle \bm{E} \cdot \bm{B}\rangle$.
+    The GEFF code needs to know, which `Variable` defines the UV cutoff scale, and
+    which `Variable`s correspond to the zeroth-order quantities, $\langle \bm{E}^2\rangle$, $\langle \bm{B}^2\rangle$, and $-\langle \bm{E} \cdot \bm{B}\rangle$.
 
     Note that a `GaugeField` is never part of a `BGSystem`, as the number of variables depends on $n_{\rm tr}$, which is not fixed a priori.
-    In fact, terms with $n>1$ are often only auxiliary and not used by the `GEFF` after the differential equations have been solved.
+    In fact, terms with $n>1$ are often only auxiliary and not used by the GEFF module after the differential equations have been solved.
     However, the quantities $\mathcal{F}_\mathcal{X}^{(n)}$ are defined to be unitless, so they do not need to be converted between numerical and physical units.
 
-    A custom `GaugeField` can be defined using `BGGauge`.
+    A custom `GaugeField` can be defined using `define_gauge`.
     """
 
 
 DOCS = {
-    "module":r"""
-    This module defines base classes used throughout the `GEFF` module.
+    "module": r"""
+    This module defines base classes used throughout the GEFF module.
 
-    The main purpose of these classes is to address the following.
-    Most quantities appearing in the GEF will scale according to an inverse-time scale, $\omega$, and an energy scale, $\mu$.
+    These classes address the need to convert between numerical and physical units.
+    Most quantities appearing in the GEFF module will scale according to an inverse-time scale, $\omega$, and an energy scale, $\mu$.
     For example, a time derivative scales with inverse time, $\partial_t \sim \omega$. 
-    Consequently, also a gauge field, $A_\mu \sim \omega$, as it appears in covariant derivatives.
+    Consequently, a gauge field also scales as $A_\mu \sim \omega$ as it appears in covariant derivatives.
     On the other hand, the amplitude of a scalar field scales with energy, $\varphi \sim \mu$.
-    In typical inflationary contexts, $\omega \equiv H_0$, some constant Hubble rate, and $\mu \equiv M_{\rm P}$, the Planck mass.
+    In typical inflationary contexts, $\omega \equiv H_0$, a constant reference Hubble scale, and $\mu \equiv M_{\rm P}$, the Planck mass.
     
     For numerical applications, it is convenient to work with dimensionless quantities.
     For example, it is useful to perform numerical computations using the dimensionless scalar amplitude $\bar{\varphi} = \varphi/\mu$, or the dimensionless gauge field, $\bar{A}_\mu = A_\mu / \omega$.
@@ -114,20 +114,20 @@ DOCS = {
 
     To facilitate switching between these two unit systems throughout the code, this module provides the classes `BGSystem`, `Variable`, `Constant`, and `Func`. 
     The latter three are collectively referred to as `Quantity` objects.
-    Each `Quantity` object is defined by a scaling with $\omega$ and $\mu$. For example, the `Quantity` $X$ scales as $X = \omega^a \mu^b \bar{X}$, where $\bar{X}$ is the re-scaled quantity used for numerical computations.
+    Each `Quantity` object is defined by a scaling with $\omega$ and $\mu$. For example, the `Quantity` $X$ scales as $X = \omega^a \mu^b \bar{X}$, where $\bar{X}$ is the rescaled quantity used for numerical computations.
     A `BGSystem` is a collection of `Quantity` objects, which defines a common unit system by setting the value of $\omega$ and $\mu$.
 
-    The user may define variables that evolve with cosmic time using the `define_var` class factory, which creates subclasses of `Variable`. Examples of a `Variable` are the Hubble rate, scalar field amplitude etc.
-    In the same manner, the user can define constants of cosmic time using the `define_const` class factory, which creates subclasses of `Constant`. Examples of a `Constant` are, e.g., coupling strengths.
+    The user may define variables that evolve with cosmic time using the `define_var` class factory, which creates subclasses of `Variable`. Examples of `Variable` objects include the Hubble rate and the scalar field amplitude.
+    In the same manner, the user can define time-independent quantities using the `define_const` class factory, which creates subclasses of `Constant`. Examples of `Constant` objects include coupling strengths.
     Some quantities are functions of variables, for example, a scalar potential. These are defined by the factory `define_func`, which creates subclasses of `Func`.
 
-    The following examples illustrates the basic use of these classes:
+    The following examples illustrate the basic use of these classes:
 
     Examples
     --------
     1. Defining a `BGSystem`
     ```python
-    from GEFF.bgtypes import BGSystem, define_var
+    from geff.bgtypes import BGSystem, define_var
 
     # define two variables corresponding to physical time and Hubble rate.
     time = define_var("t", qu_omega=-1, qu_mu=0)
@@ -139,9 +139,9 @@ DOCS = {
     U = BGSystem({time, Hubble}, omega=1e-5, mu=1)
 
     # The BGSystem knows about the new variables time and Hubble
-    print(U.quantity_names()) # prints ["t", "H"]
+    print(U.quantity_names()) # contains "t" and "H"
 
-    # However, neither the constant nor the variable are instantiated 
+    # However, neither variable has been instantiated
     # (we did not specify their value)
     print(U.variable_names()) # prints []  
 
@@ -164,11 +164,11 @@ DOCS = {
     2. Adding a new `Variable` 
 
     ```python
-    #Let us reset the units of U:
+    # Let us reset the units of U:
     U.units = True
 
-    # add a new Val: the electric-field expectation value E^2
-    U.add_variable("E0", qu_omega=4, qu_mu=0) #since A_mu scales like d / dx^mu 
+    # add a new Variable: the electric-field expectation value E^2
+    U.add_variable("E0", qu_omega=4, qu_mu=0) # since A_mu scales like d / dx^mu 
 
     # initialise E0 with some value in Planck units:
     U.initialise("E0")( 6e-10 )
@@ -182,14 +182,14 @@ DOCS = {
     U.initialise("B0")(1e-10)
 
     # We can safely add up E0 and B0 as they are in the same units:
-    print(U.E0 + U.B0) #gives 7e-10 = 6e-10 + 1e-10
+    print(U.E0 + U.B0) # gives 7e-10 = 6e-10 + 1e-10
 
     # This behaviour is not exclusive to Variables,
     # but also works for Constants:
     U.add_constant("BConst", 4, 0)
     U.initialise("BConst")(5e-11)
 
-    print(U.E0 + U.BConst) #gives 6.5e-10 = 6e-10 + 5e-11
+    print(U.E0 + U.BConst) # gives 6.5e-10 = 6e-10 + 5e-11
     ```
 
     4. Changing the value of a `Variable`
@@ -208,12 +208,12 @@ DOCS = {
     5. Adding a new `Func`
 
     ```python
-    #first, return to physical units
+    # first, return to physical units
     U.units = True
 
     # define a new Func: rhoE, the electric-field energy density
     rhoE = U.add_function("rhoE", args=[U.E0], qu_omega=2, qu_mu=2) # since 3 * M_pl^2 * H^2 = rho
-    #Note how E0 is passed for creation to indicate the scaling of the argument
+    # Note how E0 is passed for creation to indicate the scaling of the argument
 
     # define rhoE as a function of E0:
     def func(x): return 0.5*x
@@ -224,7 +224,7 @@ DOCS = {
     6. Calling a `Func` with a `Val`
 
     ```python
-    # Calling rhoE in physical units is straight forwards:
+    # Calling rhoE in physical units is straightforward:
     print( U.rhoE( U.E0 ) ) # gives 3e-10 (in Planck units)
 
     # compare this to a direct call to func:
@@ -239,7 +239,7 @@ DOCS = {
     print( U.rhoE(U.E0) ) # gives 3. = 3e-10 / (U.omega*U.mu)**2 (now in numerical units)
 
     # Again, this outcome does not depend on the units of E0:
-    U.E0.units = False
+    U.E0.units = True
     print( U.rhoE(U.E0) ) # gives 3. = 3e-10 / (U.omega*U.mu)**2 (in numerical units)
     ```
 
@@ -255,19 +255,18 @@ DOCS = {
 
     # The behavior is different compared to a Val if rhoE is in numerical units:
     U.rhoE.units = False
-    print( U.rhoE(val) ) #gives 3e-20 = 0.5* (6e-10*U.omega**4) / (U.omega*U.mu)**2
+    print( U.rhoE(val) ) # gives 3e-20 = 0.5* (6e-10*U.omega**4) / (U.omega*U.mu)**2
 
     # Unlike a Val, the float does not track units
     # Therefore, it is always assumed to be in the units of rhoE
     # If you want to get the correct result, you would need to convert val by hand:
     print( U.rhoE(val/U.omega**4) ) # gives 3., the expected result in numerical units.
 
-    # Overall, its safer to just keep everything in the same units:
+    # Overall, it's safer to just keep everything in the same units:
     U.units = True
     ```
     """,
-
-    "BGSystem":"""
+    "BGSystem": """
     A collection of cosmological variables sharing a system of units.
 
     Instances of this class define two base unit systems,
@@ -277,10 +276,9 @@ DOCS = {
     These objects are stored in `quantities`, and can can be initialise using `initialise`.
     Instances of these objects can be collectively converted between units by setting `units`. 
 
-    This class is the fundamental building block of the `GEFF` code. 
+    This class is the fundamental building block of the GEFF code. 
     """,
-
-    "Quantity":r"""
+    "Quantity": r"""
     An object representing a cosmological quantity. 
 
     A cosmological quantity has a characteristic scaling with respect to a frequency scale (e.g., the Hubble rate at some reference time), and energy scale (e.g., the Planck mass).
@@ -296,17 +294,12 @@ DOCS = {
 
     This class is a parent of `Val` and `Func`.
     """,
-
-    "Val":val_docs,
-    "Variable":variable_docs,
-    "Constant":constant_docs,
-    
-    "define_var.CustomVar":variable_docs+bgvar_addendum,
-    "define_const.CustomConst":variable_docs+bgvar_addendum,
-
-    "Func":func_docs+ func_addendum,
-    "define_func.CustomFunc":val_docs+bgfunc_addendum,
-
-    "GaugeField":gaugefield_docs,
+    "Val": val_docs,
+    "Variable": variable_docs,
+    "Constant": constant_docs,
+    "define_var.CustomVar": variable_docs + bgvar_addendum,
+    "define_const.CustomConst": variable_docs + bgvar_addendum,
+    "Func": func_docs + func_addendum,
+    "define_func.CustomFunc": val_docs + bgfunc_addendum,
+    "GaugeField": gaugefield_docs,
 }
-

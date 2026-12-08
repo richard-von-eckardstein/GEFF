@@ -1,5 +1,5 @@
 DOCS = {
-    "module":r"""
+    "module": r"""
     This module is intended to compute a gravitational-wave spectrum from a tensor power spectrum.
 
     The gravitational-wave spectrum, $h^2\Omega_{\rm GW}$ is computed using `omega_gw`, which evaluates the formula

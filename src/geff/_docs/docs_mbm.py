@@ -28,8 +28,7 @@ DOCS = {
 
     which may be used to estimate the error of a GEF solution.
     """,
-
-    "GaugeSpec":r"""
+    "GaugeSpec": r"""
     A class representing a spectrum of gauge-field modes as a function of time.
 
     This class inherits from `dict` and needs the following keys:  
@@ -54,7 +53,6 @@ DOCS = {
     dAp, dAm : NDarray
         the mode-function derivatives, $\sqrt{2/k} \, e^{N(t)}\dot{A}_\pm(k, t)$
     """,
-
     "GaugeSpec.estimate_GEF_error": r"""
         Estimate the relative deviation between a GEF solution and the mode spectrum by computing
 
@@ -102,7 +100,6 @@ DOCS = {
         indx_err : bool
             if `True`, indicates that not a single error in the time-series was below $\varepsilon_{\rm thr}$
         """,
-
     "SpecSlice": r"""
     A class representing a spectrum of gauge-field modes at a time $t$.
 
@@ -121,8 +118,7 @@ DOCS = {
     dAp, dAm : NDarray
         the mode-function derivatives, $\sqrt{2/k} \, e^{N(t)}\dot{A}_\pm(k, t)$
     """,
-
-    "SpecSlice.integrate_slice":r"""
+    "SpecSlice.integrate_slice": r"""
         Compute the three integrals $\mathcal{F}_\mathcal{X}^{(n)}(t)$ for $\mathcal{X} = \mathcal{E}, \mathcal{B},\mathcal{G}$ for a fixed time $t$ and index $n$.
 
         The integrals can either be computed directly using `simpson` or `quad` from `scipy.interpolate`. When using `quad` the data for $\sqrt{2 k} A_\pm(k, t)$, $\sqrt{2/k} \, e^{N(t)}\dot{A}_\pm(k, t)$
@@ -156,8 +152,7 @@ DOCS = {
             contains [$\mathcal{F}_\mathcal{E}^{(n)}(t)$, $\mathcal{F}_\mathcal{B}^{(n)}(t)$, $\mathcal{F}_\mathcal{B}^{(n)}(t)$] and the error estimated by `quad`.
              When using `simpson` the error is a dummy output. The shape of the result is (3, 2) with the second index indicating the integral (at 0), or the error (at 1).
         """,
-
-    "BaseModeSolver":r"""
+    "BaseModeSolver": r"""
     A class used to compute gauge-field modes evolving on a time-dependent background.
 
     This class is used to evolve the gauge-field modes $A_\pm(t,k)$ as defined by `mode_equation`.
@@ -171,8 +166,7 @@ DOCS = {
 
     For creating a custom subclass of `BaseModeSolver` with user-specified  mode equation and initial conditions, you can use the class factory `ModeSolver`.
     """,
-
-    "ModeSolver":r"""
+    "ModeSolver": r"""
     Create a subclass of `BaseModeSolver` with custom mode equation and initial conditions.
 
     In case your GEF model does not follow the pre-defined gauge-field mode equation `BaseModeSolver.mode_equation`,
@@ -291,5 +285,5 @@ DOCS = {
         spec = MbM.compute_spectrum(100)
         ...
         ```
-    """
+    """,
 }

@@ -1,24 +1,26 @@
-from geff.bgtypes import define_var, define_const, define_func, BGSystem, Val, Func
 import pytest
 
-class TestBGSystem():
+from geff.bgtypes import BGSystem, Func, Val, define_const, define_func, define_var
+
+
+class TestBGSystem:
     @pytest.fixture
     def sample_bgval(self):
         x = define_var("x", 2, 1)
         return x
-    
+
     @pytest.fixture
     def sample_bgfunc(self, sample_bgval):
         f = define_func("f", [sample_bgval], 2, 1)
         return f
-    
+
     def init(self):
         x = define_var("x", 2, 1)
         c = define_const("c", 0, 2)
         f = define_func("f", [x], 2, 1)
         sys = BGSystem({x, c, f}, 0.55, 0.32)
         return sys
-    
+
     def test_init(self):
         U = self.init()
         assert U.omega == 0.55
@@ -29,7 +31,7 @@ class TestBGSystem():
         U.initialise("x")(10)
         U_qs = U.quantity_names()
 
-        #check full copy
+        # check full copy
         V = BGSystem.from_system(U, copy=True)
 
         assert V.omega == U.omega
@@ -42,11 +44,11 @@ class TestBGSystem():
 
         V.units = False
 
-        assert not(U.units) == V.units
+        assert not (U.units) == V.units
 
-        assert V.x.value == U.x.value*U.x.conversion**(-U.x.units)
+        assert V.x.value == U.x.value * U.x.conversion ** (-U.x.units)
 
-        #check empty copy
+        # check empty copy
         V = BGSystem.from_system(U, copy=False)
 
         assert V.omega == U.omega
@@ -71,18 +73,21 @@ class TestBGSystem():
 
     def test_initialise_func(self):
         U = self.init()
-        def func(x): return 5
+
+        def func(x):
+            return 5
+
         U.initialise("f")(func)
         assert isinstance(U.f, Func)
         assert callable(U.f)
-        assert U.f.basefunc(0.3421) == func(0.342) 
+        assert U.f.basefunc(0.3421) == func(0.342)
         assert U.f.conversion == 0.55**2 * 0.32
-    
+
     def test_initialise_unknown(self):
         U = self.init()
         with pytest.raises(Exception):
             U.initialise("a")(10)
-    
+
     def test_value_list_and_names(self):
         U = self.init()
         assert U.variable_list() == []
@@ -117,8 +122,8 @@ class TestBGSystem():
         U = self.init()
         U.initialise("x")(10)
         U.remove("x")
-        
-        assert not(hasattr(U, "x"))
+
+        assert not (hasattr(U, "x"))
         assert "x" not in U.quantity_names()
 
     def test_add_obj(self):
@@ -139,7 +144,6 @@ class TestBGSystem():
         assert "y" in names
         assert "g" in names"""
 
-
     def test_set_units_false(self):
         U = self.init()
         U.initialise("x")(10)
@@ -147,9 +151,9 @@ class TestBGSystem():
 
         U.units = False
 
-        assert not(U.x.units)
-        assert not(U.f.units)
-    
+        assert not (U.x.units)
+        assert not (U.f.units)
+
     def test_set_unitsTrue(self):
         U = self.init()
 
@@ -160,9 +164,3 @@ class TestBGSystem():
 
         assert U.x.units
         assert U.f.units
-    
-
-        
-
-
-

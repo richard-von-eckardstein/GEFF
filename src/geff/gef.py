@@ -1,14 +1,17 @@
-import numpy as np
 import inspect
-from ._docs import generate_docs, docs_gef
-from .bgtypes import BGSystem, Val, Func
-from .models import load_model, pai
-
+from collections.abc import Callable
 from numbers import Number
-from typing import Callable
+
+import numpy as np
+
+from geff._docs import docs_gef, generate_docs
+from geff.bgtypes import BGSystem, Func, Val
+from geff.error import GEFError
+from geff.mbm import GaugeSpec
+from geff.models import load_model, pai
+
 
 class BaseGEF:
-    
     GEFSolver = pai.solver
     """The solver used to solve the GEF equations in `run`."""
     ModeSolver = pai.MbM
@@ -22,7 +25,7 @@ class BaseGEF:
 
         Parameters
         ----------
-        kwargs 
+        kwargs
             To access a list of kwargs for this model use `print_input`.
 
         Raises
@@ -32,36 +35,41 @@ class BaseGEF:
         TypeError
             if the input is of the wrong type.
         """
-
         for val in self._input_signature:
-            if val.name not in kwargs.keys():
+            if val.name not in kwargs:
                 raise KeyError(f"Missing input '{val.name}'")
             else:
                 key = val.name
                 item = kwargs[key]
-            if issubclass(val, Val) and not(isinstance(item, Number)):
+            if issubclass(val, Val) and not (isinstance(item, Number)):
                 raise TypeError(f"Input for '{key}' should be 'Number' type.")
-            elif issubclass(val, Func) and not(callable(item)):
+            elif issubclass(val, Func) and not (callable(item)):
                 raise TypeError(f"Input for '{key}' must be callable.")
 
-        #check which keys are needed for define_units
+        # check which keys are needed for define_units
         expected_keys = inspect.getfullargspec(self.define_units).args
-        omega, mu = self.define_units(**{key:kwargs[key] for key in expected_keys})
+        omega, mu = self.define_units(**{key: kwargs[key] for key in expected_keys})
 
-        known_objects = set().union(*[item for key, item in self.GEFSolver.known_variables.items() if key!="gauge"] )
+        known_objects = set().union(
+            *[
+                item
+                for key, item in self.GEFSolver.known_variables.items()
+                if key != "gauge"
+            ]
+        )
 
         initial_data = BGSystem(known_objects, omega, mu)
 
         for key, item in kwargs.items():
             initial_data.initialise(key)(item)
 
-        #initialise the other values with dummy variables.
+        # initialise the other values with dummy variables.
         for obj in initial_data.quantity_set():
-            if not(hasattr(initial_data, obj.name)):
+            if not (hasattr(initial_data, obj.name)):
                 if issubclass(obj, Val):
                     initial_data.initialise(obj.name)(0)
                 elif issubclass(obj, Func):
-                    initial_data.initialise(obj.name)(lambda *x: 0)    
+                    initial_data.initialise(obj.name)(lambda *x: 0)
 
         self.initial_data = initial_data
 
@@ -69,25 +77,19 @@ class BaseGEF:
         try:
             self.GEFSolver(initial_data)
         except Exception:
-            raise ModelError("Initializing the GEFSolver returned an error.")
-
+            raise ModelError("Initializing the GEFSolver returned an error.") from None
 
     @classmethod
     def print_input(cls):
-        """
-        Print the input required to initialize the class.
-        """
+        """Print the input required to initialize the class."""
         print("This GEF model expects the following input:\n")
         for i in cls._input_signature:
             print(f" * {i.get_description()}")
         print()
-        return
-    
+
     @classmethod
     def print_ingredients(cls):
-        """
-        Print a list of known variables, functions and constants for this model.
-        """
+        """Print a list of known variables, functions and constants for this model."""
         print("This GEF model knows the following variables:\n")
         for key, item in cls.GEFSolver.known_variables.items():
             if len(item) > 0:
@@ -95,10 +97,21 @@ class BaseGEF:
                 for i in item:
                     print(f" * {i.get_description()}")
         print()
-        return
-    
-    def run(self, ntr:int=150, tend:float=120, nmodes:int=500, mbm_attempts:int=5,  resume_mbm:bool=True,
-              err_tol:float=0.1, err_thr:float=0.025, binning:int=5, integrator:str="simpson", print_stats:bool=True, **solver_kwargs):
+
+    def run(
+        self,
+        ntr: int = 150,
+        tend: float = 120,
+        nmodes: int = 500,
+        mbm_attempts: int = 5,
+        resume_mbm: bool = True,
+        err_tol: float = 0.1,
+        err_thr: float = 0.025,
+        binning: int = 5,
+        integrator: str = "simpson",
+        print_stats: bool = True,
+        **solver_kwargs,
+    ):
         """
         Solve the ODE's of the GEF using `GEFSolver`. Cross check the solution using `ModeSolver`.
 
@@ -135,13 +148,13 @@ class BaseGEF:
 
         Returns
         -------
-        vals : BGSystem
+        bg : BGSystem
             contains the background evolution obtained from `GEFSolver`
         spec : GaugeSpec or None
             the result of `ModeSolver.compute_spectrum`
         sol
             the full result of `GEFSolver.compute_GEF_solution`
-        
+
 
         Raises
         ------
@@ -150,79 +163,100 @@ class BaseGEF:
         """
         solver = self.GEFSolver(self.initial_data)
 
-        #Configuring GEFSolver
-        solver.ntr=ntr
-        solver.tend=tend
+        # Configuring GEFSolver
+        solver.ntr = ntr
+        solver.tend = tend
         solver.update_settings(**solver_kwargs)
 
-        integrator_kwargs = {"integrator":integrator, "epsabs":solver.settings["atol"], "epsrel":solver.settings["rtol"]}
+        integrator_kwargs = {
+            "integrator": integrator,
+            "epsabs": solver.settings["atol"],
+            "epsrel": solver.settings["rtol"],
+        }
 
-        done=False
-        vals = BGSystem.from_system(self.initial_data, copy=True)
-        vals.units = False
+        done = False
+        bg = BGSystem.from_system(self.initial_data, copy=True)
+        bg.units = False
         sol = None
         spec = None
-        t_reinit = 0.
-        attempt=0
+        t_reinit = 0.0
+        attempt = 0
 
         print()
 
-        while not(done) and attempt<mbm_attempts:
-            attempt +=1
-            #This can be taken care of internally. The GEF should not need to get sol objects...
+        while not (done) and attempt < mbm_attempts:
+            attempt += 1
+            # This can be taken care of internally. The GEF should not need to get sol objects...
             sol_new = solver.compute_GEF_solution()
             sol = self._update_sol(sol, sol_new)
-            solver.parse_arr_to_sys(sol.t, sol.y, vals)
+            solver.parse_arr_to_sys(sol.t, sol.y, bg)
 
             if nmodes is not None:
-                print("Using last successful GEF solution to compute gauge-field mode functions.")
-                MbM = self.ModeSolver(vals)
+                print(
+                    "Using last successful GEF solution to compute gauge-field mode functions."
+                )
+                mbm = self.ModeSolver(bg)
 
+                # Add rtol method to MbM, store rtol as class attribute
                 rtol = solver.settings["rtol"]
 
                 if resume_mbm and attempt > 1:
-                    spec = MbM.update_spectrum(spec, t_reinit, rtol=rtol)
+                    spec = mbm.update_spectrum(spec, t_reinit, rtol=rtol)
                 else:
-                    spec = MbM.compute_spectrum(nmodes, rtol=rtol)
+                    spec = mbm.compute_spectrum(nmodes, rtol=rtol)
                 print("Performing mode-by-mode comparison with GEF results.")
 
-                agreement, reinit_spec, indx_err = self.mbm_crosscheck(spec, vals, err_tol= err_tol, err_thr=err_thr, binning=binning,
-                                                             **integrator_kwargs)
-                
-                if agreement and not(indx_err):
-                    print("The mode-by-mode comparison indicates a convergent GEF run.\n")
-                    done=True
-                elif indx_err:
-                    print("Mode-by-mode comparison" + "\033[1m" + " failed" + "\033[0m. Returning GEF results and mode-by-mode data.")
-                    print("Check the above output for more details.")
-                    done=True
+                agreement, reinit_spec, error = self.mbm_crosscheck(
+                    spec,
+                    bg,
+                    err_tol=err_tol,
+                    err_thr=err_thr,
+                    binning=binning,
+                    **integrator_kwargs,
+                )
+
+                if agreement and error.processed.threshold_reached:
+                    print(
+                        "The mode-by-mode comparison indicates a convergent GEF run.\n"
+                    )
+                    done = True
+                elif not error.processed.threshold_reached:
+                    print(
+                        "Mode-by-mode comparison"
+                        + "\033[1m"
+                        + " failed"
+                        + "\033[0m. Returning results for further inspection, proceed with caution."
+                    )
+                    done = True
                 else:
                     t_reinit = reinit_spec["t"]
-                    print(f"Attempting to solve GEF using self-correction starting from t={reinit_spec['t']:.1f}, N={reinit_spec['N']:.1f}.\n")
+                    print(
+                        f"Attempting to solve GEF using self-correction starting from t={reinit_spec['t']:.1f}, N={reinit_spec['N']:.1f}.\n"
+                    )
 
                     solver.set_initial_conditions_to_MbM(sol, reinit_spec)
             else:
-                done=True
-        
+                done = True
+                error = None
+
         if done:
+            sol.error = error
             if print_stats:
                 self._print_summary(sol)
-            if sol.success:
-                vals.units = True
-                return vals, spec, sol
-            else:
-                print("The run terminated on with an error, check output for details.")
+            bg.units = True
+            return bg, spec, sol
+
         else:
             raise RuntimeError(f"GEF did not complete after {attempt} attempts.")
-    
+
     @staticmethod
     def _print_summary(sol):
         print("GEF run completed with the following statistics")
-        for attr in sol.keys():
+        for attr in sol:
             if attr not in ["y", "t", "y_events", "t_events", "sol", "events"]:
                 print(rf" - {attr} : {getattr(sol, attr)}")
         events = sol.events
-        if np.array([(len(event)==0) for event in events.values()]).all():
+        if np.array([(len(event) == 0) for event in events.values()]).all():
             print("No events occurred during the final run.")
         else:
             print("The following events occurred during the final run:")
@@ -233,13 +267,10 @@ class BaseGEF:
                     else:
                         tstr = f"{time[0]:.1f}"
                     print(f"  - {event} at t={tstr}")
-        return
-        
+
     @staticmethod
     def _update_sol(sol_old, sol_new):
-        """
-        Update an old GEF solution with a new one, overwriting the overlap.
-        """
+        """Update an old GEF solution with a new one, overwriting the overlap."""
         if sol_old is None:
             return sol_new
         else:
@@ -248,28 +279,41 @@ class BaseGEF:
             sol.t = np.concatenate([sol_old.t[:ind_overlap], sol_new.t])
 
             if sol_old.y.shape[0] < sol_new.y.shape[0]:
-                #if ntr increased from one solution to the next, fill up sol_old with zeros to match sol_new
-                fillshape = (sol_new.y.shape[0] - sol_old.y.shape[0], sol_old.y.shape[1])
-                yfill = np.zeros( fillshape )
+                # if ntr increased from one solution to the next, fill up sol_old with zeros to match sol_new
+                fillshape = (
+                    sol_new.y.shape[0] - sol_old.y.shape[0],
+                    sol_old.y.shape[1],
+                )
+                yfill = np.zeros(fillshape)
                 sol_old.y = np.concatenate([sol_old.y, yfill], axis=0)
 
-            sol.y = np.concatenate([sol_old.y[:,:ind_overlap], sol_new.y], axis=1)
+            sol.y = np.concatenate([sol_old.y[:, :ind_overlap], sol_new.y], axis=1)
             sol.events.update(sol_new.events)
             for attr in ["nfev", "njev", "nlu"]:
                 setattr(sol, attr, getattr(sol_old, attr) + getattr(sol_new, attr))
             for attr in ["message", "success", "status"]:
                 setattr(sol, attr, getattr(sol_new, attr))
             return sol
-        
-    def mbm_crosscheck(self, spec, vals:BGSystem, err_tol:float, err_thr:float, binning:int, **integrator_kwargs):
+
+    def mbm_crosscheck(
+        self,
+        spec: GaugeSpec,
+        bg: BGSystem,
+        err_tol: float,
+        err_thr: float,
+        binning: int,
+        **integrator_kwargs,
+    ):
         """
         Estimate the error of a GEF solution using `.mbm.GaugeSpec.estimate_GEF_error`.
 
         If either the RMS error or the final error exceeds `err_tol`, the solution is rejected.
-        
+
         Parameters
         ----------
-        vals : BGSystem
+        spec : GaugeSpec
+            the spectrum against which to compare the GEF solution.
+        bg : BGSystem
             contains the GEF solution.
         err_tol : float
             the tolerance on the RMS and final error.
@@ -277,7 +321,7 @@ class BaseGEF:
             passed to `estimate_GEF_error`.
         binning : int
             passed to `estimate_GEF_error`.
-        integratorkwargs:
+        integrator_kwargs:
             passed to kwargs of `estimate_GEF_error`.
 
         Returns
@@ -287,39 +331,51 @@ class BaseGEF:
         reinit_slice : SpecSlice
             the spectrum with which the GEF solver is re-initialized.
         """
-        GFs = self.GEFSolver.known_variables["gauge"]
-        agreement=True
+        gfs = self.GEFSolver.known_variables["gauge"]
+        agreement = True
 
-        for GF in GFs:
-            ref = [a.name for a in GF.zeros]
-            cut = GF.cutoff.name
+        for gf in gfs:
+            ref = [a.name for a in gf.zeros]
+            cut = gf.cutoff.name
 
-            errs, terr, og_errs, indx_err = spec.estimate_GEF_error(vals, references=ref, cutoff=cut,
-                                                     err_thr=err_thr, binning=binning, **integrator_kwargs)
-            if indx_err:
-                return False, {}, True
+            error = GEFError(bg, spec, ref, cut, binning, err_thr, **integrator_kwargs)
+
+            error.print_summary()
+
+            processed = error.processed
+
+            # report failed mbm-crosscheck if the error always stayed above err_tol
+            if not processed.threshold_reached:
+                return False, None, error
+
+            # report failed mbm-crosscheck if a NaN error appears in the processed error bins.
+            if not all(np.isfinite(err).all() for err in processed.values()):
+                return False, None, error
 
             reinit_inds = []
-            
-            for err in errs:
-                rmserr = np.sqrt(np.sum(err**2)/len(err))
-                if max(err[-1], rmserr) > err_tol:
-                    agreement=False
-                    #find where the error is above 5%, take the earliest occurrence, reduce by 1
-                    err_ind = np.where(err > err_thr)[0][0]-1             
+
+            for name, err in error.processed.items():
+                if (
+                    max(error.processed.final[name], error.processed.rms[name])
+                    > err_tol
+                ):
+                    agreement = False
+
+                    # identify earliest error that exceeds threshold
+                    exceed = np.flatnonzero(err > err_thr)
+                    err_ind = max(0, exceed[0] - 1) if len(exceed) else 0
                 else:
-                    err_ind = len(terr)-1
-                reinit_inds.append( err_ind )
+                    err_ind = len(err) - 1
 
-            t0 = terr[min(reinit_inds)]
+                reinit_inds.append(err_ind)
 
-            ind = np.searchsorted(spec["t"],t0, "left")
+            ind = error.processed.starts[min(reinit_inds)]
 
             reinit_slice = spec.tslice(ind)
 
-        return agreement, reinit_slice, False
+        return agreement, reinit_slice, error
 
-    def load_GEFdata(self, path : str):
+    def load_GEFdata(self, path: str):
         """
         Load data and return a BGSystem with the results.
 
@@ -338,12 +394,13 @@ class BaseGEF:
             if the file contains a column labeled by a key which does not match any GEF-value name.
         """
         newsys = BGSystem.from_system(self.initial_data, copy=True)
-        
+
         newsys.load_variables(path)
 
         return newsys
 
-def compile_model(modelname:str, settings:dict={}):
+
+def compile_model(modelname: str, settings: dict | None = None):
     """
     Define a custom subclass of BaseGEF adapted to a new GEF model.
 
@@ -351,24 +408,27 @@ def compile_model(modelname:str, settings:dict={}):
     ----------
     modelname : str
         The name of the GEF model or a full dotted import path (e.g., "path.to.module").
-    settings : dict
-        a dictionary of settings used by the model
+    settings : dict | None
+        a dictionary of settings used by the model.
 
     Returns
     -------
     CustomGEF
         a custom subclass of BaseGEF
-        
+
     """
+    if settings is None:
+        settings = {}
     model = load_model(modelname, settings)
-    signature  = [inspect.Parameter("self", inspect.Parameter.POSITIONAL_ONLY)]
+    signature = [inspect.Parameter("self", inspect.Parameter.POSITIONAL_ONLY)]
     for val in model.model_input:
-        if issubclass(val, Func):
-            annotation = Callable
-        else:
-            annotation = float
-        signature.append(inspect.Parameter(val.name, inspect.Parameter.KEYWORD_ONLY, annotation=annotation))
-    
+        annotation = Callable if issubclass(val, Func) else float
+        signature.append(
+            inspect.Parameter(
+                val.name, inspect.Parameter.KEYWORD_ONLY, annotation=annotation
+            )
+        )
+
     class CustomGEF(BaseGEF):
         GEFSolver = model.solver
         """The solver used to solve the GEF equations in `run`."""
@@ -384,10 +444,9 @@ def compile_model(modelname:str, settings:dict={}):
 
     return CustomGEF
 
+
 class ModelError(Exception):
-    """
-    Exception for errors when compiling a GEF model.
-    """
-    pass
+    """Exception for errors when compiling a GEF model."""
+
 
 generate_docs(docs_gef.DOCS)
