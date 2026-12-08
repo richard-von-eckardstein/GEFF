@@ -149,13 +149,14 @@ def compute_timestep(t, y, sys):
     dydt[2] = sys.ddphi.value
 
     # achieving dlnkhdt is monotonous requires some care
-    dlnkhdt = eom.dlnkh(
-        sys.kh, sys.dphi, sys.ddphi, sys.beta, 0.0, sys.xi, sys.a, sys.H
+    lnkh = y[3]
+    lnkthr = y[0] + np.log(2 * abs(sys.xi) * dydt[0])
+    dlnkthrdt = eom.dlnkh(
+        np.exp(lnkthr), sys.dphi, sys.ddphi, sys.beta, 0.0, sys.xi, sys.a, sys.H
     )
 
-    logfc = y[0] + np.log(2 * abs(sys.xi) * dydt[0])
-    dlnkhdt *= heaviside(dlnkhdt, 0) * heaviside(logfc, y[3] * (1 - 1e-5))
-    dydt[3] = dlnkhdt
+    dlnkhdt = dlnkthrdt * heaviside(dlnkthrdt, 0) * heaviside(lnkthr, lnkh * (1 - 1e-5))
+    dydt[3]
 
     # compute boundary terms and then the gauge-field bilinear ODEs
     Fcol = y[4:].shape[0] // 3

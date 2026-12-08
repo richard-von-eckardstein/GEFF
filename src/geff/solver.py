@@ -4,18 +4,19 @@ from typing import ClassVar
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from ._docs import docs_solver, generate_docs
-from .bgtypes import BGSystem, H, N, a, t
-from .mbm import SpecSlice
-from .utility.general import AuxTol
+import geff.utility.quantities as q
+from geff._docs import docs_solver, generate_docs
+from geff.bgtypes import BGSystem
+from geff.mbm import SpecSlice
+from geff.utility.general import AuxTol
 
 
 class BaseGEFSolver:
     known_variables: ClassVar[dict] = {
-        "time": [t],
-        "dynamical": [N],
-        "static": [a],
-        "constant": [H],
+        "time": [q.t],
+        "dynamical": [q.N],
+        "static": [q.a],
+        "constant": [q.H],
         "function": [],
         "gauge": [],
     }

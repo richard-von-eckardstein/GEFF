@@ -205,16 +205,26 @@ def compute_timestep(t, y, sys, atol=1e-20, rtol=1e-6):
     dydt[2] = sys.ddphi.value
 
     # achieving dlnkhdt is monotonous requires some care
-    dlnkhdt = eom.dlnkh_schwinger(
-        sys.kh, sys.dphi, sys.ddphi, sys.beta, 0.0, sys.xieff, sys.s, sys.a, sys.H
-    )
+    lnkh = y[3]
     xieff = sys.xieff.value
     s = sys.s.value
     sqrtterm = np.sqrt(xieff**2 + s**2 + s)
     r = abs(xieff) + sqrtterm
-    logfc = y[0] + np.log(r * dydt[0])
-    dlnkhdt *= heaviside(dlnkhdt, 0) * heaviside(logfc, y[3] * (1 - 1e-5))
-    dydt[3] = dlnkhdt
+    lnkthr = y[0] + np.log(r * dydt[0])
+    dlnkthrdt = eom.dlnkh_schwinger(
+        np.exp(lnkthr),
+        sys.dphi,
+        sys.ddphi,
+        sys.beta,
+        0.0,
+        sys.xieff,
+        sys.s,
+        sys.a,
+        sys.H,
+    )
+
+    dlnkhdt = dlnkthrdt * heaviside(dlnkthrdt, 0) * heaviside(lnkthr, lnkh * (1 - 1e-5))
+    dydt[3]
 
     # the other derivatives are straight forwards
     dydt[4] = eom.ddelta(sys.delta, sys.sigmaE)
