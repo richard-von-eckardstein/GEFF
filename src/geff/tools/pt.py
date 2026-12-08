@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from types import NoneType
 
 import numpy as np
@@ -7,150 +8,155 @@ from scipy.interpolate import CubicSpline, PchipInterpolator
 from geff._docs.docs_pt import DOCS
 from geff.bgtypes import BGSystem, Constant
 from geff.mbm import GaugeSpec
+from geff.utility.mode import approximate_conformal_time
 
 __doc__ = DOCS["module"]
 
 
-def compute_pt(
-    insys: BGSystem,
-    spec: GaugeSpec,
-    nmodes: int,
-    FastGW: bool = True,
-    atol_hom: float = 1e-3,
-    rtol_hom: float = 1e-4,
-    atol_green: float = 1e-20,
-    rtol_green: float = 1e-4,
-    momgrid: int = 100,
-) -> tuple[np.ndarray, dict]:
+def _pm(x: float) -> str:
+    """Helicity label '+' or '-'."""
+    return "+" if x > 0 else "-"
+
+
+class GaugeModeInterpolator:
     r"""
-    Compute the vacuum and the gauge-field-induced tensor power spectrum from a given GEF solution and the associated spectrum of gauge-field mode functions.
+    Interpolates the gauge-field mode functions $\sqrt{2p}\,A_\mu(s,p)$ and $\sqrt{2/p}\,a(s)\dot{A}_\mu(s,p)$ of a
+    `GaugeSpec` to arbitrary momenta $p$.
 
-    The function numerically computes the vacuum tensor power spectrum by solving the homogeneous tensor mode equation starting from Bunch--Davies initial conditions. To compute the induced tensor power spectrum, the function first determines the associated retarded Green function numerically, and then evaluates the time and momentum integral over the gauge-field source and retarded Green function.
+    Only the time dependence of a mode function enters the induced tensor power spectrum: a constant phase per
+    momentum drops out of $|\int \mathrm{d}s\,(\dots)|^2$. The modes stored by `geff.mbm` carry such a phase,
+    $e^{-ip\eta(t_{\rm init})}$ with $p\,\eta(t_{\rm init})\gg1$, so the phases of neighbouring grid modes are unrelated,
+    and interpolating the phase in $p$ is meaningless unless the phase is constant in time.
 
-    The power spectra are computed for `nmodes` logarithmically-spaced external momenta
-    $$k \in \left[10^{4}a(0)H(0), 10 \underset{t}{\rm max}a(t) H(t)\right]$$.
+    Each grid mode is therefore multiplied by $e^{-i\varphi_{\rm ref}(p)}\,e^{ip[\eta(s)-\eta(s_{\rm ref})]}$. Here
+    $s_{\rm ref}(p)$ is the time of horizon crossing, $p=a(s_{\rm ref})H(s_{\rm ref})$ (or the last time for modes that never
+    cross), $\varphi_{\rm ref}$ the phase of the mode at $s_{\rm ref}$, and the second factor removes the vacuum rotation
+    relative to $s_{\rm ref}$. The result depends smoothly on $\ln p$ at fixed $s$. Its logarithmic modulus and its phase,
+    unwrapped along $p$, are interpolated with PCHIP, and the rotation is restored exactly at the requested momentum.
+    The returned mode functions have the correct time dependence up to a constant phase per momentum.
 
-    The function allows for a faster approximate calculation of the induced tensor power spectrum by setting `FastGW=True`. In this case, the code only computes the induced power spectrum based on the amplified gauge-field helicity as identified via the sign of the instability parameter, i.e., $\lambda = {\rm sign}\,\xi$. Other contributions to the induced power spectrum are set effectively to zero.
-
-    Parameters
-    ----------
-    insys: BGSystem
-        the GEF solution describing the homogeneous background evolution for which to compute the tensor power spectrum
-    spec : GaugeSpec
-        the spectrum of gauge-field mode functions associated with `insys`
-    nmodes : NDArray
-        the number of momenta for which the tensor power spectrum is to be computed
-    FastGW : bool
-        If `True`, only the expected dominant contributions to $\mathcal{P}_{T,\lambda}^{\mathrm{ind}}$ are computed
-    atol_hom : float
-        absolute tolerance used in computing the spectrum of vacuum tensor modes
-    rtol_hom : float
-        relative tolerance used in computing the spectrum of vacuum tensor modes
-    atol_green : float
-        absolute tolerance used in computing the retarded Green function
-    rtol_hom : float
-        relative tolerance used in computing the spectrum of vacuum tensor modes
-    momgrid : int
-        the number of internal momenta used in the numerical integration of the induced tensor power spectrum.
-
-    Returns
-    -------
-    ks : NDArray
-        the momenta $k$
-    PT : dict
-        a dictionary containing all contributions to the tensor power spectrum and its total.
+    The differences $\eta(s)-\eta(s_{\rm ref})$ are integrated directly in $e$-folds, which avoids the loss of precision of
+    $p\,\eta$ for $p\,\eta\sim10^{28}$.
     """
 
-    pthelper = PowSpecT(insys)
+    def __init__(self, spec: GaugeSpec, H: np.ndarray, helicities):
+        r"""
+        Prepare the interpolation.
 
-    k = np.logspace(np.log10(pthelper.mink), np.log10(10 * pthelper.maxk), nmodes)
-    ks, tstarts = pthelper._find_tinit_bd(k, mode="k")
+        Parameters
+        ----------
+        spec : GaugeSpec
+            the gauge-field mode functions
+        H : NDArray
+            the Hubble rate (numerical units) on the time grid of `spec`
+        helicities : iterable of int
+            the gauge-field helicities ($\pm1$) for which interpolants are prepared
 
-    Ngrid = spec["N"]
-    tgrid = spec["t"]
-    pgrid = spec["k"]
+        """
+        N = np.asarray(spec["N"], dtype=float)
+        p = np.asarray(spec["k"], dtype=float)
 
-    GaugeModes = {"+": (spec["Ap"], spec["dAp"]), "-": (spec["Am"], spec["dAm"])}
+        self.lp = np.log(p)
+        self.pmin = float(p.min())
+        self.N = N
 
-    indend = np.argmin(abs(Ngrid - max(insys.N)))
+        # log(aH), made non-decreasing for the inversion p = aH
+        self._lnaH = np.maximum.accumulate(N + np.log(H))
 
-    # TODO: write up the generating lists and dicts
-    poldict = {"+": 1, "-": -1}
-    pols_to_compute = ...  # continue from here
-    pols = ...
+        self.eta = approximate_conformal_time(
+            N, H, deg=1
+        )  # np.concatenate([np.cumsum(seg[::-1])[::-1], [0.0]]) + e[-1]/H[-1]
+        self._leta = np.log(-self.eta)
 
-    PT = {"tot": [], "vac": []} + {
-        f"ind{i},{j}{k}": [] for i in pols for j in pols for k in pols
-    }
+        self._coef = {}
+        for h in helicities:
+            sfx = "p" if h > 0 else "m"
+            A = np.asarray(spec["A" + sfx])
+            dA = np.asarray(spec["dA" + sfx])
+            fac = self._reference_factor(self.lp, A)
+            At, dAt = A * fac, dA * fac
+            self._coef[h] = [
+                PchipInterpolator(self.lp, y, axis=0).c  # shape (4, n_p - 1, n_N)
+                for y in (
+                    np.log(np.abs(At)),
+                    np.unwrap(np.angle(At), axis=0),
+                    np.log(np.abs(dAt)),
+                    np.unwrap(np.angle(dAt), axis=0),
+                )
+            ]
 
-    GWpols = [("+", 1), ("-", -1)]
+    def _tref(self, logp: np.ndarray) -> np.ndarray:
+        r"""$e$-folds of horizon crossing $p = aH$ (the last time for modes that never cross)."""
+        return np.interp(logp, self._lnaH, self.N, right=self.N[-1])
 
-    gaugepols = [(("+", 1), ("+", 1)), (("+", 1), ("-", -1)), (("-", -1), ("-", -1))]
+    def _eta_at(self, Nq: np.ndarray) -> np.ndarray:
+        return -np.exp(np.interp(Nq, self.N, self._leta))
 
-    sign = np.sign(insys.xi[0])
-
-    for i, k in enumerate(ks):
-        tstart = tstarts[i]
-
-        uk, _ = pthelper.compute_homogeneous(
-            k, tstart, tgrid, atol=atol_hom, rtol=rtol_hom
+    def _rotation(self, logp: np.ndarray, cols: slice = slice(None)) -> np.ndarray:
+        r"""$e^{ip[\eta(s)-\eta(s_{\rm ref})]}$ for momenta `logp` and the time columns `cols`, shape (m, n_cols)."""
+        eta = self.eta[cols]
+        return np.exp(logp)[:, None] * (
+            eta[None, :] - self._eta_at(self._tref(logp))[:, None]
         )
-        Green = pthelper.compute_green(
-            k, uk, tstart, tgrid, indend, atol=atol_green, rtol=rtol_green
-        )
 
-        PT["vac"].append(pthelper.compute_ptvac(k, uk[indend]))
+    def _reference_factor(self, logp: np.ndarray, A: np.ndarray) -> np.ndarray:
+        r"""$e^{-i\varphi_{\rm ref}}\,e^{ip[\eta(s)-\eta(s_{\rm ref})]}$ for the grid modes $A$ (shape (m, n_N))."""
+        Nr = self._tref(logp)
+        j1 = np.clip(np.searchsorted(self.N, Nr), 1, len(self.N) - 1)
+        j0 = j1 - 1
+        w = (Nr - self.N[j0]) / (self.N[j1] - self.N[j0])
+        r = np.arange(len(logp))
+        a0, a1 = A[r, j0], A[r, j1]
+        phref = np.angle(a0) + w * np.angle(
+            a1 * np.conj(a0)
+        )  # phase unwrapped locally in time
+        return np.exp(-1j * phref)[:, None] * np.exp(1j * self._rotation(logp))
 
-        for lgrav in GWpols:
-            for mu in gaugepols:
-                GWpol = lgrav[1]
+    def _ppoly(self, c: np.ndarray, logp: np.ndarray, cols: slice) -> np.ndarray:
+        i = np.clip(np.searchsorted(self.lp, logp) - 1, 0, len(self.lp) - 2)
+        x = (logp - self.lp[i])[:, None]
+        cc = c[:, i, cols]
+        return ((cc[0] * x + cc[1]) * x + cc[2]) * x + cc[3]
 
-                Ax = GaugeModes[mu[0][0]][0]
-                dAx = GaugeModes[mu[0][0]][1]
-                lx = mu[0][1]
-                Ay = GaugeModes[mu[1][0]][0]
-                dAy = GaugeModes[mu[1][0]][1]
-                ly = mu[1][1]
+    def __call__(self, h: int, logp: np.ndarray, cols: slice = slice(None)):
+        r"""
+        Mode functions at the momenta $p = e^{\rm logp}$.
 
-                if FastGW and (lx != sign or ly != sign):
-                    PT[f"ind{lgrav[0]},{mu[0][0]}{mu[1][0]}"].append(0.0)
-                else:
-                    PT[f"ind{lgrav[0]},{mu[0][0]}{mu[1][0]}"].append(
-                        pthelper.compute_ptind(
-                            k,
-                            GWpol,
-                            Ngrid,
-                            indend,
-                            Green,
-                            pgrid,
-                            lx,
-                            Ax,
-                            dAx,
-                            ly,
-                            Ay,
-                            dAy,
-                            momgrid,
-                        )
-                    )
+        Parameters
+        ----------
+        h : int
+            gauge-field helicity $\pm1$
+        logp : NDArray
+            $\ln p$, shape (m,)
+        cols : slice
+            the time indices of the `GaugeSpec` to return
 
-    PT["tot"] = np.zeros(ks.shape)
-    for key in PT.keys():
-        PT[key] = np.array(PT[key])
-        if ("+" in key) or ("-" in key):
-            PT["tot"] += 0.5 * PT[key]
-        elif key == "vac":
-            PT["tot"] += PT[key]
+        Returns
+        -------
+        A : NDArray
+            $\sqrt{2p}\,A_h(s,p)$, shape (m, n_cols), up to a constant phase per momentum
+        dA : NDArray
+            $\sqrt{2/p}\,a(s)\dot{A}_h(s,p)$ with the same constant phase
+        """
+        lm, ph, dlm, dph = self._coef[h]
+        back = self._rotation(logp, cols)
 
-    # this returns k with units restored. Needs to be matched by omega_GW
-    return ks * insys.omega, PT
+        absA = self._ppoly(lm, logp, cols)
+        phA = self._ppoly(ph, logp, cols) - back
+        absdA = self._ppoly(dlm, logp, cols)
+        phdA = self._ppoly(dph, logp, cols) - back
 
-
-# TODO: define the PT class for storing, loading, and accessing the power spectrum.
+        return np.exp(absA + 1j * phA), np.exp(absdA + 1j * phdA)
 
 
 class PowSpecT:
     r"""
-    A helper class used by `compute_pt` for computing the vacuum and gauge-field-induced tensor power spectrum from a given GEF solution and mode spectrum.
+    A class used to compute the tensor power spectrum including vacuum and gauge-field induced contributions.
+
+    These main method of this module is `compute_pt`, which computes both the vacuum and gauge-field induced contribution
+      to the tensor power spectrum, $\mathcal{P}_{T,\lambda}^{\mathrm{vac}}$ and $\mathcal{P}_{T,\lambda}^{\mathrm{ind}}$.
+
+    Results are internally computed using numerical units, but are returned in physical units.
     """
 
     def __init__(self, insys: BGSystem):
@@ -193,46 +199,48 @@ class PowSpecT:
         self._HN = CubicSpline(self._N, self._H)
         self._khN = CubicSpline(N, sys.kh)
 
-        # Obtain eta as a functio of time for phases
-        def deta(t, y):
-            return 1 / self._af(t)
-
-        soleta = solve_ivp(
-            deta, [min(self._t), max(self._t)], np.array([0]), t_eval=self._t
-        )
-
-        self._etaf = CubicSpline(self._t, soleta.y[0, :])
-        return
+        self._etaf = CubicSpline(self._t, approximate_conformal_time(N, H))
 
     def compute_pt(
         self,
         nmodes: int,
         spec: GaugeSpec,
         FastGW: bool = True,
-        atols: list = [1e-3, 1e-20],
-        rtols: list = [1e-4, 1e-4],
+        atols: tuple[float, float] = (1e-3, 1e-20),
+        rtols: tuple[float, float] = (1e-4, 1e-4),
         momgrid: int = 100,
+        k: np.ndarray | NoneType = None,
     ) -> tuple[np.ndarray, dict]:
         r"""
         Compute the full tensor power spectrum.
 
-        The method loades data on gauge modes $A_\lambda(t,k)$ from a file indicated by `mbm_file`.
-        The power spectrum is evaluated for `nmodes` log-spaced momenta $k \in [10^{4}a(0)H(0), 10 a(t_{\rm max}) H(t_{\rm max})]$
+        The gauge-field mode functions $A_\mu(t,k)$ are taken from `spec`.
+        The power spectrum is evaluated for `nmodes` log-spaced momenta $k \in [10^{4}a(0)H(0), 10 a(t_{\rm max}) H(t_{\rm max})]$,
+        or for the momenta `k`, at the end of the time grid of `spec`.
+
+        The induced contributions are returned per tensor helicity $\lambda$ and gauge-field channel,
+        `PT[f"ind{lambda},{mu nu}"]` with `mu nu` in `"++"`, `"+-"`, `"--"`. The channel `"+-"` contains both orderings,
+        $(\mu_1,\mu_2) = (+,-)$ and $(-,+)$, which are equal. The total is
+        `PT["tot"] = PT["vac"] + 0.5*sum(PT[f"ind{lambda},{mu nu}"])`, i.e.
+        $\mathcal{P}_T = \mathcal{P}_T^{\rm vac} + \frac12\sum_\lambda\mathcal{P}_{T,\lambda}^{\rm ind}$.
 
         Parameters
         ----------
-        nmodes : NDArray
-            the number of momenta
-        ModePath : str
-            path to a file containing gauge-field mode functions
+        nmodes : int
+            the number of momenta (ignored if `k` is given)
+        spec : GaugeSpec
+            the gauge-field mode functions
         FastGW : bool
-            If `True`, only the expected dominant contributions to $\mathcal{P}_{T,\lambda}^{\mathrm{ind}}$ are computed
+            If `True`, only the channel of the gauge-field helicity amplified at the initial time
+            (the sign of $\xi(t_0)$) is computed
         atols : list
             absolute tolerance for `compute_homogeneous` (index 0) and `compute_green` (index 1)
         rtols : list
             relative tolerance for `compute_homogeneous` (index 0) and `compute_green` (index 1)
         momgrid : int
             passed to `compute_ptind`
+        k : NDArray or None
+            momenta in the same (physical) units as the returned `ks`; if `None`, `nmodes` log-spaced momenta are used
 
         Returns
         -------
@@ -242,93 +250,52 @@ class PowSpecT:
             a dictionary containing all contributions to the tensor power spectrum and its total.
         """
 
-        k = np.logspace(np.log10(self.mink), np.log10(10 * self.maxk), nmodes)
+        if k is None:
+            k = np.logspace(np.log10(self.mink), np.log10(10 * self.maxk), nmodes)
+        else:
+            k = np.atleast_1d(np.asarray(k, dtype=float)) / self._omega
         ks, tstarts = self._find_tinit_bd(k, mode="k")
 
-        Ngrid = spec["N"]
-        tgrid = spec["t"]
-        pgrid = spec["k"]
+        Ngrid = np.asarray(spec["N"])
+        tgrid = np.asarray(spec["t"])
 
-        GaugeModes = {"+": (spec["Ap"], spec["dAp"]), "-": (spec["Am"], spec["dAm"])}
+        indend = int(np.argmin(abs(Ngrid - max(self._N))))
 
-        indend = np.argmin(abs(Ngrid - max(self._N)))
+        sign = 1 if np.sign(self._xi[0]) >= 0 else -1
+        # (-,+) equals (+,-) (exchange p <-> q, B -> -B on a symmetric grid) and is not recomputed
+        channels = [(sign, sign)] if FastGW else [(1, 1), (1, -1), (-1, -1)]
 
-        PT = {
-            "tot": [],
-            "vac": [],
-            "ind+,++": [],
-            "ind+,+-": [],
-            "ind+,--": [],
-            "ind-,++": [],
-            "ind-,+-": [],
-            "ind-,--": [],
-        }
+        interp_spec = GaugeModeInterpolator(
+            spec, self._HN(Ngrid), helicities={h for c in channels for h in c}
+        )
 
-        GWpols = [("+", 1), ("-", -1)]
-
-        gaugepols = [
-            (("+", 1), ("+", 1)),
-            (("+", 1), ("-", -1)),
-            (("-", -1), ("-", -1)),
-        ]
-
-        sign = np.sign(self._xi[0])
+        indkeys = [f"ind{g},{mu}" for g in ("+", "-") for mu in ("++", "+-", "--")]
+        PT = {key: np.zeros(len(ks)) for key in ["tot", "vac", *indkeys]}
 
         for i, k in enumerate(ks):
             tstart = tstarts[i]
 
             if k > 10 ** (5 / 2) * self.maxk:
-                for key in PT:
-                    PT[key].append(0)
-            else:
-                uk, _ = self.compute_homogeneous(
-                    k, tstart, tgrid, atol=atols[0], rtol=rtols[0]
+                continue
+
+            uk, _ = self.compute_homogeneous(
+                k, tstart, tgrid, atol=atols[0], rtol=rtols[0]
+            )
+            Green = self.compute_green(
+                k, uk, tstart, tgrid, indend, atol=atols[1], rtol=rtols[1]
+            )
+
+            PT["vac"][i] = self.compute_ptvac(k, uk[indend])
+
+            Pind = self.compute_ptind(
+                k, indend, Green, interp_spec, Ngrid, channels, momgrid
+            )
+            for (lgrav, l1, l2), val in Pind.items():
+                PT[f"ind{_pm(lgrav)},{_pm(l1)}{_pm(l2)}"][i] += (
+                    val if l1 == l2 else 2 * val
                 )
-                Green = self.compute_green(
-                    k, uk, tstart, tgrid, indend, atol=atols[1], rtol=rtols[1]
-                )
 
-                PT["vac"].append(self.compute_ptvac(k, uk[indend]))
-
-                for lgrav in GWpols:
-                    for mu in gaugepols:
-                        GWpol = lgrav[1]
-
-                        Ax = GaugeModes[mu[0][0]][0]
-                        dAx = GaugeModes[mu[0][0]][1]
-                        lx = mu[0][1]
-                        Ay = GaugeModes[mu[1][0]][0]
-                        dAy = GaugeModes[mu[1][0]][1]
-                        ly = mu[1][1]
-
-                        if FastGW and (lx != sign or ly != sign):
-                            PT[f"ind{lgrav[0]},{mu[0][0]}{mu[1][0]}"].append(0.0)
-                        else:
-                            PT[f"ind{lgrav[0]},{mu[0][0]}{mu[1][0]}"].append(
-                                self.compute_ptind(
-                                    k,
-                                    GWpol,
-                                    Ngrid,
-                                    indend,
-                                    Green,
-                                    pgrid,
-                                    lx,
-                                    Ax,
-                                    dAx,
-                                    ly,
-                                    Ay,
-                                    dAy,
-                                    momgrid,
-                                )
-                            )
-
-        PT["tot"] = np.zeros(ks.shape)
-        for key in PT:
-            PT[key] = np.array(PT[key])
-            if ("+" in key) or ("-" in key):
-                PT["tot"] += 0.5 * PT[key]
-            elif key == "vac":
-                PT["tot"] += PT[key]
+        PT["tot"] = PT["vac"] + 0.5 * sum(PT[key] for key in indkeys)
 
         # this returns k with units restored. Needs to be matched by omega_GW
         return ks * self._omega, PT
@@ -367,7 +334,8 @@ class PowSpecT:
         duk : NDArray
             the derivative of the vacuum tensor modes, $a\sqrt{2/k}\dot{u}(t, k)$
         """
-        if len(teval) == 0:
+
+        if teval is None or len(teval) == 0:
             teval = self._t
         tend = max(teval)
 
@@ -383,12 +351,12 @@ class PowSpecT:
             return self.tensor_mode_eq(y, k, self._Hf(t), self._af(t))
 
         # Initialise the modes in Bunch Davies
-        zini = np.array([1, -(10 ** (-5 / 2)), 0, -1])
+        Zini = np.array([1, -(10 ** (-5 / 2)), 0, -1])
 
         sol = solve_ivp(
             ode,
             [tvac, tend],
-            zini,
+            Zini,
             t_eval=teval[istart:],
             method="RK45",
             atol=atol,
@@ -485,7 +453,7 @@ class PowSpecT:
         GreenN : NDArray
             the Green function $-k G_k(t', t)$
         """
-        if len(teval) == 0:
+        if teval is None or len(teval) == 0:
             teval = self._t
 
         istart = 0
@@ -510,13 +478,13 @@ class PowSpecT:
         )
 
         # For numerical stability, only solve the EoM for the Green function until t' = tvac. Afterwards, compute it directly from the vacuum modes.
-        greenN = np.zeros(teval.shape)
-        greenN[istart : ind + 1] = solA.y[0, :][::-1]
-        greenN[:istart] = ((uk[ind].conjugate() * uk).imag * self._af(teval) ** 2)[
+        GreenN = np.zeros(teval.shape)
+        GreenN[istart : ind + 1] = solA.y[0, :][::-1]
+        GreenN[:istart] = ((uk[ind].conjugate() * uk).imag * self._af(teval) ** 2)[
             :istart
         ]
 
-        return greenN
+        return GreenN
 
     @staticmethod
     def green_ode(y: np.ndarray, k: float, H: float, a: float) -> np.ndarray:
@@ -579,6 +547,7 @@ class PowSpecT:
         KeyError
             if `mode` is not 't, 'k' or 'N'
         """
+
         pwr = 5 / 2
 
         t = self._t
@@ -597,7 +566,12 @@ class PowSpecT:
             tstart = []
             for k in ks:
                 ttmp = self._t[
-                    np.searchsorted(10 ** (pwr) * np.exp(logkH(self._t)), k, "right")
+                    min(
+                        np.searchsorted(
+                            10 ** (pwr) * np.exp(logkH(self._t)), k, "right"
+                        ),
+                        len(self._t) - 1,
+                    )
                 ]
                 tstart.append(ttmp)
             tstart = np.array(tstart)
@@ -624,144 +598,118 @@ class PowSpecT:
 
         Return
         ------
-        pt_vac : NDArray
+        PTvac : NDArray
             the vacuum tensor power spectrum
         """
-        pt_vac = 2 * (k * self._omega) ** 2 / (np.pi**2) * abs(uk) ** 2
-        return pt_vac
+        PTvac = 2 * (k * self._omega) ** 2 / (np.pi**2) * abs(uk) ** 2
+        return PTvac
 
     def compute_ptind(
         self,
         k: float,
-        lgrav: float,
-        Ngrid: np.ndarray,
         ind: int,
-        greenN: np.ndarray,
-        pgrid: np.ndarray,
-        l1: float,
-        A1: np.ndarray,
-        dA1: np.ndarray,
-        l2: float,
-        A2: np.ndarray,
-        dA2: np.ndarray,
+        GreenN: np.ndarray,
+        interp_modes: GaugeModeInterpolator,
+        Ngrid: np.ndarray,
+        channels: Iterable[tuple[int, int]] = ((1, 1), (1, -1), (-1, 1), (-1, -1)),
         momgrid: int = 100,
-    ) -> float:
+    ) -> dict:
         r"""
-        Compute the vacuum power spectrum, $\mathcal{P}_{T,\lambda}^{\mathrm{vac}}(t,k)$.
+        Compute the gauge-field induced power spectrum, $\mathcal{P}_{T,\lambda}^{\mathrm{ind}}(t,k)$, by channel.
 
-        The integral is computed by integrating over the inner integral over the gauge-mode functions $A_\mu(s,p)$ using `scipy.integrate.trapezoid`.
-        The external momentum integrals are also computed using `scipy.integrate.trapezoid` on a grid of momenta momgrid x momgrid. The mode functions
-        are interpolated over momentum to match this grid.
+        With $p = k(A+B)$, $q = |\bm{k}-\bm{p}| = k(A-B)$, $\hat{\bm{k}}\cdot\hat{\bm{p}} = \frac{1+4AB}{2(A+B)}$,
+        $\hat{\bm{k}}\cdot\hat{\bm{q}} = \frac{1-4AB}{2(A-B)}$ and $\mathrm{d}^3p = 4\pi k\,pq\,\mathrm{d}A\,\mathrm{d}B$, the
+        contribution of the gauge-field helicities $\mu_1$ (at $p$) and $\mu_2$ (at $q$) to the formula of the module
+        documentation is
+        $$\mathcal{P}^{\mathrm{ind}}_{T,\lambda,\mu_1\mu_2}(t,k) = \frac{k^6}{16\pi^4M_{\rm P}^4}\int_{1/2}^{\infty}\!\mathrm{d}A
+            \int_{-1/2}^{1/2}\!\mathrm{d}B\,(A^2-B^2)^2\big(1+\lambda\mu_1\,\hat{\bm{k}}\cdot\hat{\bm{p}}\big)^2
+            \big(1+\lambda\mu_2\,\hat{\bm{k}}\cdot\hat{\bm{q}}\big)^2\,|J_{\mu_1\mu_2}|^2\,,$$
+        $$J_{\mu_1\mu_2} = \int\!\mathrm{d}N\,\frac{kG_k(t,s)}{a^3H}\Big[\hat{A}'_{\mu_1}(s,p)\hat{A}'_{\mu_2}(s,q)
+            + \mu_1\mu_2\,\hat{A}_{\mu_1}(s,p)\hat{A}_{\mu_2}(s,q)\Big]\,\Theta\big(k_{\rm h}(s)-\max(p,q)\big)\,,$$
+        with $\hat{A} = \sqrt{2p}\,A$ and $\hat{A}' = \sqrt{2/p}\,a\dot{A}$. The $A$ integral uses `momgrid` points log-spaced in
+        $A-\frac12$ (trapezoidal rule), the $B$ integral `momgrid` Gauss&ndash;Legendre nodes, and the time integral the
+        trapezoidal rule on `Ngrid` up to `Ngrid[ind]`. Momenta are limited to $p, q\in[p_{\rm min}, k_{\rm h}(t)]$, with
+        $p_{\rm min}$ the smallest momentum of the mode-function grid.
 
         Parameters
         ----------
         k : float
-            momentum $k$
-        lgrav : NDArray
-            helicity $\lambda$
-        Ngrid : NDArray
-            $e$-folds $\log a$
+            momentum $k$ (numerical units)
         ind : integer
             the power spectrum is computed at $t$ corresponding to `Ngrid[ind]`
-        greenN : NDArray
+        GreenN : NDArray
             the Green function $kG_k(t, s)$ with $s$ corresponding to `Ngrid`
-        pgrid : NDArray
-            momenta $p$ for the mode functions $A_\mu(s,p)$
-        l1, l2 : float
-            the gauge-field helicities $\mu_1$, $\mu_2$
-        A1, A2 : float
-            the gauge-field mode functions $\sqrt{2k} A_{\mu_1, \mu_2}(s, p)$
-        dA1, dA2 : float
-            the gauge-field mode function derivatives $a(s)\sqrt{2/k} \dot{A}_{\mu_1, \mu_2}(s, p)$
+        modes : GaugeModeInterpolator
+            the gauge-field mode functions
+        Ngrid : NDArray
+            $e$-folds $\log a$ of the time grid of the mode functions
+        channels : iterable of tuple
+            the pairs $(\mu_1, \mu_2)$ to compute; both orderings of a mixed pair must be listed to obtain its full contribution
         momgrid : int
             the grid size for the momentum integrals.
 
         Returns
         -------
-        pt_ind : float
-            the gauge-field induced tensor power spectrum
+        PTind : dict
+            $\mathcal{P}^{\mathrm{ind}}_{T,\lambda,\mu_1\mu_2}$ with keys $(\lambda, \mu_1, \mu_2)$, $\lambda=\pm1$
         """
-        cutUV = self._khN(Ngrid[ind]) / k
-        cutIR = min(pgrid) / k
-        HN = self._HN(Ngrid)
+        kh = self._khN(Ngrid)
+        khmax = np.maximum.accumulate(kh)
+        cutUV = kh[ind] / k
+        cutIR = interp_modes.pmin / k
 
-        logAs = np.linspace(np.log(max(0.5, cutIR)), np.log(cutUV), momgrid)
+        out = {(lgrav, l1, l2): 0.0 for lgrav in (1, -1) for (l1, l2) in channels}
 
-        Ax_rad = PchipInterpolator(np.log(pgrid), abs(A1))
-        Ax_phase = PchipInterpolator(np.log(pgrid), np.arccos(A1.real / abs(A1)))
+        ulow = np.log(max(max(0.5, cutIR) - 0.5, 1e-4))
+        if cutUV - 0.5 <= np.exp(ulow):
+            return out
+        us = np.linspace(ulow, np.log(cutUV - 0.5), momgrid)
 
-        dAx_rad = PchipInterpolator(np.log(pgrid), abs(dA1))
-        dAx_phase = PchipInterpolator(np.log(pgrid), np.arccos(dA1.real / abs(dA1)))
+        # trapezoidal weights in N up to Ngrid[ind], times 1/(a^3 H)
+        n = ind + 1
+        wN = np.zeros(len(Ngrid))
+        dN = np.diff(Ngrid[:n])
+        wN[: n - 1] += dN / 2
+        wN[1:n] += dN / 2
+        Gw = GreenN * wN / (np.exp(3 * Ngrid) * self._HN(Ngrid))
 
-        Ay_rad = PchipInterpolator(np.log(pgrid), abs(A2))
-        Ay_phase = PchipInterpolator(np.log(pgrid), np.arccos(A2.real / abs(A2)))
+        xg, wg = np.polynomial.legendre.leggauss(momgrid)
+        helicities = {h for c in channels for h in c}
+        acc = {key: np.zeros(momgrid) for key in out}
 
-        dAy_rad = PchipInterpolator(np.log(pgrid), abs(dA2))
-        dAy_phase = PchipInterpolator(np.log(pgrid), np.arccos(dA2.real / abs(dA2)))
+        for iA, u in enumerate(us):
+            A = 0.5 + np.exp(u)
+            Bmax = min(0.5, A - cutIR, cutUV - A)
+            if Bmax <= 0:
+                continue
+            B, wB = Bmax * xg, Bmax * wg
+            logp, logq = np.log(k * (A + B)), np.log(k * (A - B))
 
-        def Afuncx(x):
-            return Ax_rad(x) * np.exp(1j * Ax_phase(x))
+            # max(p, q) >= kA: no pair of this row is active before k_h(s) reaches kA
+            n0 = min(int(np.searchsorted(khmax, k * A)), ind)
+            cols = slice(n0, ind + 1)
+            mask = np.maximum(A + B, A - B)[:, None] * k < kh[None, cols]
 
-        def dAfuncx(x):
-            return dAx_rad(x) * np.exp(1j * dAx_phase(x))
+            Ap, Aq = {}, {}
+            for h in helicities:
+                Ap[h] = interp_modes(h, logp, cols)
+                Aq[h] = interp_modes(h, logq, cols)
 
-        def Afuncy(x):
-            return Ay_rad(x) * np.exp(1j * Ay_phase(x))
+            cp = (1 + 4 * A * B) / (2 * (A + B))
+            cq = (1 - 4 * A * B) / (2 * (A - B))
+            jac = (A**2 - B**2) ** 2
 
-        def dAfuncy(x):
-            return dAy_rad(x) * np.exp(1j * dAy_phase(x))
-
-        int_outer = []
-        for logA in logAs:
-            A = np.exp(logA)
-            Blow = cutIR - A
-            Bhigh = A - cutIR
-            if Bhigh > 0.5:
-                Blow = A - cutUV
-                Bhigh = cutUV - A
-                if Bhigh > 0.5:
-                    Blow = -0.5
-                    Bhigh = 0.5
-            Bs = np.linspace(Blow, Bhigh, momgrid)[1:-1]
-
-            int_inner = np.zeros(Bs.shape)
-
-            for j, B in enumerate(Bs):
-                Ax = Afuncx(np.log(k * (A + B)))
-                dAx = dAfuncx(np.log(k * (A + B)))
-                Ay = Afuncy(np.log(k * (A - B)))
-                dAy = dAfuncy(np.log(k * (A - B)))
-
-                mom = (
-                    abs(
-                        l1 * l2
-                        + 2 * lgrav * ((l1 + l2) * A + (l1 - l2) * B)
-                        + 4 * (A**2 - B**2)
-                        + 8 * lgrav * A * B * ((l1 - l2) * A - (l1 + l2) * B)
-                        - 16 * l1 * l2 * A**2 * B**2
-                    )
-                    / 4
+            for l1, l2 in channels:
+                A1, dA1 = Ap[l1]
+                A2, dA2 = Aq[l2]
+                J = np.sum(
+                    np.where(mask, dA1 * dA2 + l1 * l2 * A1 * A2, 0) * Gw[None, cols],
+                    axis=1,
                 )
-                z = max(A + B, A - B)
-                mask = np.where(z < self._khN(Ngrid) / k, 1, 0)
+                J2 = jac * np.abs(J) ** 2
+                for lgrav in (1, -1):
+                    pol = (1 + lgrav * l1 * cp) ** 2 * (1 + lgrav * l2 * cq) ** 2
+                    acc[(lgrav, l1, l2)][iA] = np.sum(wB * pol * J2)
 
-                val = (
-                    (dAx * dAy + l1 * l2 * Ax * Ay)
-                    * mask
-                    * k
-                    / (np.exp(3 * Ngrid) * HN)
-                )
-                timeintegrand = greenN * val * mom
-
-                timeintre = trapezoid(timeintegrand[:ind].real, Ngrid[:ind])
-
-                timeintim = trapezoid(timeintegrand[:ind].imag, Ngrid[:ind])
-
-                int_inner[j] = (timeintre**2 + timeintim**2) * A
-
-            int_outer.append(trapezoid(int_inner, Bs))
-        int_outer = np.array(int_outer)
-
-        pt_ind = trapezoid(int_outer, logAs) / (16 * np.pi**4) * (k * self._omega) ** 4
-
-        return pt_ind
+        pref = k**6 * self._omega**4 / (16 * np.pi**4)
+        return {key: pref * trapezoid(v * np.exp(us), us) for key, v in acc.items()}
