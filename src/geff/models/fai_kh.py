@@ -104,7 +104,7 @@ quantities = {
         q.phi,
         q.dphi,
         q.kh,
-        q.rhoChi,
+        rhoChi,
     ],  # variables which evolve in time according to an EoM
     "static": [
         q.a,
