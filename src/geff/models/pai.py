@@ -156,7 +156,7 @@ def compute_timestep(t, y, sys):
     )
 
     dlnkhdt = dlnkthrdt * heaviside(dlnkthrdt, 0) * heaviside(lnkthr, lnkh * (1 - 1e-5))
-    dydt[3]
+    dydt[3] = dlnkhdt
 
     # compute boundary terms and then the gauge-field bilinear ODEs
     Fcol = y[4:].shape[0] // 3

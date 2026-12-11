@@ -227,7 +227,7 @@ def compute_timestep(t, y, sys, atol=1e-20, rtol=1e-6):
     )
 
     dlnkhdt = dlnkthrdt * heaviside(dlnkthrdt, 0) * heaviside(lnkthr, lnkh * (1 - 1e-5))
-    dydt[3]
+    dydt[3] = dlnkhdt
 
     # ode for rhoChi
     dydt[4] = eom.drho_chi(sys.rhoChi, sys.E, sys.G, sys.sigmaE, sys.sigmaB, sys.H)

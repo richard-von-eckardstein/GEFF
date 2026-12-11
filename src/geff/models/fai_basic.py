@@ -224,7 +224,7 @@ def compute_timestep(t, y, sys, atol=1e-20, rtol=1e-6):
     )
 
     dlnkhdt = dlnkthrdt * heaviside(dlnkthrdt, 0) * heaviside(lnkthr, lnkh * (1 - 1e-5))
-    dydt[3]
+    dydt[3] = dlnkhdt
 
     # the other derivatives are straight forwards
     dydt[4] = eom.ddelta(sys.delta, sys.sigmaE)
